@@ -1,0 +1,318 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue1191IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue1191IT.java
+new file mode 100644
+index 00000000..3a2bdad3
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue1191IT.java
+@@ -0,0 +1,312 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.config.WebSocketConfiguration;
++import de.rwth.idsg.steve.utils.Helpers;
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import lombok.extern.slf4j.Slf4j;
++import ocpp.cs._2015._10.RegistrationStatus;
++import org.jooq.DSLContext;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.boot.web.server.autoconfigure.ServerProperties;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++import org.springframework.web.context.WebApplicationContext;
++
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.WebSocket;
++import java.nio.ByteBuffer;
++import java.time.Duration;
++import java.util.UUID;
++import java.util.concurrent.BlockingQueue;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.CompletionStage;
++import java.util.concurrent.LinkedBlockingQueue;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static jooq.steve.db.tables.ChargeBox.CHARGE_BOX;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++/**
++ * Issue 1191: "Websocket IdleTimeout always 45 seconds". The report says that a station which
++ * connects over OCPP 1.6 JSON loses its WebSocket connection after 45 seconds, and expects the
++ * connection to be kept for 2 hours (the idle timeout that SteVe sets for its WebSocket sessions).
++ *
++ * <p>The test connects as a registered station, exchanges one Heartbeat, and then sends nothing for
++ * 75 seconds. That is longer than the 45 seconds of the report, and far shorter than the 15 minutes
++ * after which SteVe would send its first ping. So in this time no frame travels in either
++ * direction. The test asserts that the connection is not closed in this time and that a second
++ * Heartbeat is answered afterwards.
++ *
++ * <p>The station is the WebSocket client of the JDK, not the test client of the project. The JDK
++ * client has no idle timeout of its own and sends nothing by itself, so if the connection ends, the
++ * server (or something between the two) ended it. The test client of the project is a Jetty client
++ * with its own idle timeout and would close the connection itself.
++ *
++ * <p>The control test shows that this set-up does notice when the server closes a connection: the
++ * charge point is deleted in the web interface, SteVe closes its WebSocket sessions, and the
++ * station sees the close.
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/1191">Issue 1191</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
++public class Issue1191IT {
++
++    /** The time without any traffic. The report says the connection is lost after 45 seconds. */
++    private static final Duration TIME_WITHOUT_TRAFFIC = Duration.ofSeconds(75);
++
++    private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(10);
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private ServerProperties serverProperties;
++
++    @Autowired
++    private WebApplicationContext webApplicationContext;
++
++    /** The port the server actually bound. See {@code Issue2107IT} for why not a fixed port. */
++    @LocalServerPort
++    private int port;
++
++    private MockMvc mockMvc;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++
++        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
++            .apply(springSecurity())
++            .build();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    /**
++     * What the report expects: a connection without traffic is kept. It would FAIL if the server
++     * closed the connection within 75 seconds, as the report says it does after 45 seconds.
++     */
++    @Test
++    public void connectionWithoutTrafficIsStillOpenAfterMoreThan45Seconds() throws Exception {
++        Station station = Station.connect(stationUri(__DatabasePreparer__.getRegisteredChargeBoxId()));
++        try {
++            String firstAnswer = station.call("before", "Heartbeat", "{}");
++            Assertions.assertTrue(firstAnswer.startsWith("[3,\"before\","),
++                "set-up: the first Heartbeat must be answered, but the answer was " + firstAnswer);
++
++            long idleSince = System.nanoTime();
++            String endOfConnection = station.waitForEndOfConnection(TIME_WITHOUT_TRAFFIC);
++            long idleSeconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - idleSince);
++
++            Assertions.assertNull(endOfConnection,
++                "The connection ended after " + idleSeconds + " seconds without traffic: " + endOfConnection);
++            Assertions.assertEquals(0, station.pingsFromServer.get(),
++                "the server was not expected to ping within " + TIME_WITHOUT_TRAFFIC.toSeconds() + " seconds");
++            log.info("The connection was still open after {} seconds without traffic", idleSeconds);
++
++            String secondAnswer = station.call("after", "Heartbeat", "{}");
++            Assertions.assertTrue(secondAnswer.startsWith("[3,\"after\","),
++                "the Heartbeat after the time without traffic must be answered, but the answer was " + secondAnswer);
++        } finally {
++            station.close();
++        }
++    }
++
++    /**
++     * Control: the same station code notices when the server closes the connection. Deleting a
++     * charge point in the web interface closes its WebSocket sessions.
++     */
++    @Test
++    public void controlStationNoticesWhenServerClosesTheConnection() throws Exception {
++        String chargeBoxId = "issue1191_" + UUID.randomUUID().toString().replace("-", "");
++        dslContext.insertInto(CHARGE_BOX)
++            .set(CHARGE_BOX.CHARGE_BOX_ID, chargeBoxId)
++            .set(CHARGE_BOX.REGISTRATION_STATUS, RegistrationStatus.ACCEPTED.value())
++            .execute();
++
++        Station station = Station.connect(stationUri(chargeBoxId));
++        try {
++            String bootAnswer = station.call("boot", "BootNotification",
++                "{\"chargePointVendor\":\"vendor\",\"chargePointModel\":\"model\"}");
++            Assertions.assertTrue(bootAnswer.startsWith("[3,\"boot\",") && bootAnswer.contains("\"Accepted\""),
++                "set-up: the station must boot, but the answer was " + bootAnswer);
++            Assertions.assertNull(station.waitForEndOfConnection(Duration.ofSeconds(2)),
++                "set-up: the connection must be open before the charge point is deleted");
++
++            deleteChargePointWithTheDeleteButton(chargeBoxId);
++
++            String endOfConnection = station.waitForEndOfConnection(ANSWER_TIMEOUT);
++            Assertions.assertNotNull(endOfConnection,
++                "the station did not notice that the server closed the connection of the deleted charge point");
++            log.info("The station noticed the end of the connection: {}", endOfConnection);
++        } finally {
++            station.close();
++        }
++    }
++
++    /** What the "Delete" button of a charge point does: an authenticated POST with a CSRF token. */
++    private void deleteChargePointWithTheDeleteButton(String chargeBoxId) throws Exception {
++        Integer chargeBoxPk = dslContext.select(CHARGE_BOX.CHARGE_BOX_PK)
++            .from(CHARGE_BOX)
++            .where(CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId))
++            .fetchOne(CHARGE_BOX.CHARGE_BOX_PK);
++        Assertions.assertNotNull(chargeBoxPk, "set-up: the charge point must exist before it is deleted");
++
++        MvcResult result = mockMvc.perform(
++            post("/manager/chargepoints/delete/" + chargeBoxPk)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++                .with(csrf())
++        ).andReturn();
++
++        Assertions.assertNull(result.getResolvedException(), "set-up: the deletion must not end in the error page");
++        Assertions.assertEquals(302, result.getResponse().getStatus(),
++            "set-up: the deletion must be answered with a redirect");
++    }
++
++    /**
++     * Same shape as {@link Helpers#getJsonPath(ServerProperties)}, with the port the server
++     * bound rather than the one it was configured with (the latter is 0 under
++     * {@code RANDOM_PORT}).
++     */
++    private URI stationUri(String chargeBoxId) {
++        return URI.create("ws:/"
++            + serverProperties.getAddress()
++            + ":"
++            + port
++            + serverProperties.getServlet().getContextPath()
++            + WebSocketConfiguration.PATH_INFIX
++            + chargeBoxId);
++    }
++
++    /**
++     * A station on the WebSocket client of the JDK. It sends only what the test tells it to send.
++     * It has no idle timeout and no pings of its own. A ping of the server is counted, and the JDK
++     * client answers it with a pong by itself.
++     */
++    private static final class Station implements WebSocket.Listener {
++
++        private final HttpClient httpClient = HttpClient.newHttpClient();
++        private final BlockingQueue<String> answers = new LinkedBlockingQueue<>();
++        private final CompletableFuture<String> endOfConnection = new CompletableFuture<>();
++        private final StringBuilder partialText = new StringBuilder();
++        private final AtomicInteger pingsFromServer = new AtomicInteger();
++
++        private WebSocket webSocket;
++
++        private static Station connect(URI uri) {
++            Station station = new Station();
++            station.webSocket = station.httpClient.newWebSocketBuilder()
++                .subprotocols("ocpp1.6")
++                .connectTimeout(ANSWER_TIMEOUT)
++                .buildAsync(uri, station)
++                .join();
++            return station;
++        }
++
++        /** Sends an OCPP call and returns the next text message of the server. */
++        private String call(String messageId, String action, String payload) throws InterruptedException {
++            webSocket.sendText("[2,\"" + messageId + "\",\"" + action + "\"," + payload + "]", true).join();
++            String answer = answers.poll(ANSWER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
++            Assertions.assertNotNull(answer,
++                "no answer to " + action + " within " + ANSWER_TIMEOUT.toSeconds() + " seconds");
++            return answer;
++        }
++
++        /**
++         * Waits and sends nothing.
++         *
++         * @return how the connection ended, or {@code null} when it was still open after the given time
++         */
++        private String waitForEndOfConnection(Duration time) throws Exception {
++            try {
++                return endOfConnection.get(time.toMillis(), TimeUnit.MILLISECONDS);
++            } catch (TimeoutException e) {
++                return null;
++            }
++        }
++
++        private void close() {
++            try {
++                if (!endOfConnection.isDone()) {
++                    webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "Finished").join();
++                    endOfConnection.get(ANSWER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
++                }
++            } catch (Exception e) {
++                log.warn("Failed to close the connection of the station cleanly", e);
++            } finally {
++                httpClient.shutdownNow();
++            }
++        }
++
++        @Override
++        public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
++            partialText.append(data);
++            if (last) {
++                answers.add(partialText.toString());
++                partialText.setLength(0);
++            }
++            ws.request(1);
++            return null;
++        }
++
++        @Override
++        public CompletionStage<?> onPing(WebSocket ws, ByteBuffer message) {
++            pingsFromServer.incrementAndGet();
++            ws.request(1);
++            return null;
++        }
++
++        @Override
++        public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
++            endOfConnection.complete("close frame from the server, status " + statusCode + ", reason '" + reason + "'");
++            return null;
++        }
++
++        @Override
++        public void onError(WebSocket ws, Throwable error) {
++            endOfConnection.complete("transport error: " + error);
++        }
++    }
++}

@@ -1,0 +1,449 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue836IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue836IT.java
+new file mode 100644
+index 00000000..c0c4a2d0
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue836IT.java
+@@ -0,0 +1,443 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.config.WebSocketConfiguration;
++import de.rwth.idsg.steve.ocpp.OcppVersion;
++import de.rwth.idsg.steve.service.dto.UnidentifiedIncomingObject;
++import de.rwth.idsg.steve.utils.Helpers;
++import de.rwth.idsg.steve.utils.OcppJsonChargePoint;
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import lombok.extern.slf4j.Slf4j;
++import ocpp.cs._2015._10.RegistrationStatus;
++import org.eclipse.jetty.websocket.api.exceptions.UpgradeException;
++import org.jooq.DSLContext;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.EnumSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.boot.web.server.autoconfigure.ServerProperties;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++import org.springframework.web.context.WebApplicationContext;
++
++import java.util.List;
++import java.util.UUID;
++
++import static jooq.steve.db.tables.ChargeBox.CHARGE_BOX;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++/**
++ * Issues 836 and 837: a station connects with a ChargeBox ID that starts with a space, for example
++ * {@code /websocket/CentralSystemService/%20TEST}. SteVe 3.4.9 listed it under "Unknown Charge
++ * Points". The buttons of that list then worked with the ID without the space, because the web
++ * layer trims every text it receives ({@code StringTrimmerEditor} in {@code GlobalControllerAdvice}):
++ * <ul>
++ * <li>836: "Forget" removed nothing, the entry stayed in the list.</li>
++ * <li>837: "Add" tried to add {@code TEST}. With a charge point {@code TEST} already registered
++ * this ended in a {@code DataAccessException}.</li>
++ * </ul>
++ *
++ * <p>Both reports are still open, but their first step is no longer possible. Since SteVe 3.7.1
++ * (August 2024, issue 1526) the WebSocket handshake checks the ID with {@code ChargeBoxIdValidator}
++ * before anything else and answers HTTP 400 when the ID starts or ends with whitespace. Such an ID
++ * never reaches the list of unknown charge points, so there is nothing to "Forget" or to "Add". This
++ * is what a contributor proposed in issue 837 ("maybe HTTP 400 on the websocket connection").
++ *
++ * <p>So every test in this class PASSES at the current code. The class is evidence that the reported
++ * steps cannot be done any more, not a reproduction:
++ * <ul>
++ * <li>the tests named {@code ...IsRefusedAndNotListedAsUnknown} do step one of the reports and check
++ * that the station is turned away with HTTP 400 and does not appear in the list;</li>
++ * <li>the control tests do the same with an ID without surrounding whitespace. It is turned away
++ * with HTTP 404 (not registered), appears in the list, and "Forget" and "Add" work. They show that
++ * the set-up (connecting, reading the list, pressing the buttons) works;</li>
++ * <li>the last test shows that the cause named in the issue is still in the code: the web layer
++ * still trims the ID that the buttons send. It is only no longer reachable with such an ID.</li>
++ * </ul>
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/836">Issue 836</a>
++ * @see <a href="https://github.com/steve-community/steve/issues/837">Issue 837</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
++public class Issue836IT {
++
++    private static final String OVERVIEW_PATH = "/manager/chargepoints";
++    private static final String FORGET_PATH = "/manager/chargepoints/unknown/remove/{chargeBoxId}/";
++    private static final String ADD_PATH = "/manager/chargepoints/unknown/add/{chargeBoxId}/";
++
++    /** Where the whitespace sits, written the way it travels in the connection URL of the station. */
++    private enum Whitespace {
++        LEADING_SPACE("%20", ""),
++        TRAILING_SPACE("", "%20"),
++        SPACE_ON_BOTH_SIDES("%20", "%20"),
++        LEADING_TAB("%09", ""),
++        TRAILING_TAB("", "%09");
++
++        private final String encodedPrefix;
++        private final String encodedSuffix;
++
++        Whitespace(String encodedPrefix, String encodedSuffix) {
++            this.encodedPrefix = encodedPrefix;
++            this.encodedSuffix = encodedSuffix;
++        }
++
++        private String around(String chargeBoxId) {
++            return encodedPrefix + chargeBoxId + encodedSuffix;
++        }
++    }
++
++    /**
++     * Characters below U+0020 that are not whitespace for {@code String.strip()} (the check of
++     * {@code ChargeBoxIdValidator}), but that {@code String.trim()} (the web layer) removes as well.
++     */
++    private enum ControlCharacter {
++        LEADING_U0001("%01", ""),
++        TRAILING_U0001("", "%01"),
++        LEADING_U0008("%08", ""),
++        LEADING_U000E("%0E", ""),
++        LEADING_U001B("%1B", "");
++
++        private final String encodedPrefix;
++        private final String encodedSuffix;
++
++        ControlCharacter(String encodedPrefix, String encodedSuffix) {
++            this.encodedPrefix = encodedPrefix;
++            this.encodedSuffix = encodedSuffix;
++        }
++
++        private String around(String chargeBoxId) {
++            return encodedPrefix + chargeBoxId + encodedSuffix;
++        }
++    }
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private ServerProperties serverProperties;
++
++    @Autowired
++    private WebApplicationContext webApplicationContext;
++
++    /** The port the server actually bound. See {@code Issue2107IT} for why not a fixed port. */
++    @LocalServerPort
++    private int port;
++
++    private MockMvc mockMvc;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++
++        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
++            .apply(springSecurity())
++            .build();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    // -------------------------------------------------------------------------
++    // Step one of both reports can no longer be done
++    // -------------------------------------------------------------------------
++
++    /**
++     * Step one of 836: "Create a new Unknown Charge Point starting by a space". The station is turned
++     * away with HTTP 400 and no entry appears in the list, so there is nothing to "Forget".
++     */
++    @ParameterizedTest
++    @EnumSource(Whitespace.class)
++    public void unknownIdWithSurroundingWhitespaceIsRefusedAndNotListedAsUnknown(Whitespace whitespace)
++        throws Exception {
++        String chargeBoxId = newChargeBoxId();
++
++        Integer httpStatus = connectAndGetRefusalStatus(whitespace.around(chargeBoxId));
++
++        Assertions.assertEquals(400, httpStatus,
++            "a ChargeBox ID with surrounding whitespace must be refused in the handshake with HTTP 400");
++        assertNotListedAsUnknown(chargeBoxId);
++    }
++
++    /**
++     * Steps one and two of 837: a charge point {@code TEST} is registered, and a station connects as
++     * {@code %20TEST}. The station is turned away with HTTP 400 and no entry appears in the list, so
++     * there is nothing to "Add" and no second insert of the same ID.
++     */
++    @ParameterizedTest
++    @EnumSource(Whitespace.class)
++    public void registeredIdWithSurroundingWhitespaceIsRefusedAndNotListedAsUnknown(Whitespace whitespace)
++        throws Exception {
++        String chargeBoxId = registerChargePoint();
++
++        Integer httpStatus = connectAndGetRefusalStatus(whitespace.around(chargeBoxId));
++
++        Assertions.assertEquals(400, httpStatus,
++            "the ID of a registered charge point with whitespace around it must be refused with HTTP 400");
++        assertNotListedAsUnknown(chargeBoxId);
++        Assertions.assertEquals(1, dslContext.fetchCount(CHARGE_BOX, CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId)),
++            "the registered charge point must be untouched");
++    }
++
++    /**
++     * The web layer trims with {@code String.trim()}, which removes every character up to U+0020. The
++     * handshake checks with {@code String.strip()}, which removes whitespace only. The characters in
++     * between must not get into the list either, or the reported behaviour would be back for them.
++     */
++    @ParameterizedTest
++    @EnumSource(ControlCharacter.class)
++    public void unknownIdWithSurroundingControlCharacterIsRefusedAndNotListedAsUnknown(ControlCharacter character)
++        throws Exception {
++        String chargeBoxId = newChargeBoxId();
++
++        Integer httpStatus = connectAndGetRefusalStatus(character.around(chargeBoxId));
++
++        Assertions.assertNotNull(httpStatus, "the connection must not be opened");
++        Assertions.assertTrue(httpStatus >= 400 && httpStatus < 500,
++            "the handshake must be refused with a client error, but the HTTP status was " + httpStatus);
++        assertNotListedAsUnknown(chargeBoxId);
++    }
++
++    // -------------------------------------------------------------------------
++    // Controls: the same steps with an ID without surrounding whitespace
++    // -------------------------------------------------------------------------
++
++    /** Control for 836: the entry is listed, and "Forget" removes it. */
++    @Test
++    public void controlUnknownIdWithoutSurroundingWhitespaceIsListedAndCanBeForgotten() throws Exception {
++        String chargeBoxId = newChargeBoxId();
++
++        Assertions.assertEquals(404, connectAndGetRefusalStatus(chargeBoxId),
++            "a station that is not registered must be refused with HTTP 404");
++        Assertions.assertTrue(unknownChargePoints().contains(chargeBoxId),
++            "the station must be listed under 'Unknown Charge Points'");
++
++        pressButton(FORGET_PATH, chargeBoxId);
++
++        Assertions.assertFalse(unknownChargePoints().contains(chargeBoxId),
++            "'Forget' must remove the entry from the list");
++        Assertions.assertEquals(0, dslContext.fetchCount(CHARGE_BOX, CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId)));
++    }
++
++    /** Control for 837: the entry is listed, "Add" registers the charge point, and it can connect. */
++    @Test
++    public void controlUnknownIdWithoutSurroundingWhitespaceIsListedAndCanBeAdded() throws Exception {
++        String chargeBoxId = newChargeBoxId();
++
++        Assertions.assertEquals(404, connectAndGetRefusalStatus(chargeBoxId),
++            "a station that is not registered must be refused with HTTP 404");
++        Assertions.assertTrue(unknownChargePoints().contains(chargeBoxId),
++            "the station must be listed under 'Unknown Charge Points'");
++
++        pressButton(ADD_PATH, chargeBoxId);
++
++        Assertions.assertEquals(1, dslContext.fetchCount(CHARGE_BOX, CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId)),
++            "'Add' must register the charge point");
++        Assertions.assertFalse(unknownChargePoints().contains(chargeBoxId),
++            "'Add' must remove the entry from the list");
++        Assertions.assertNull(connectAndGetRefusalStatus(chargeBoxId),
++            "after 'Add' the station must be able to connect");
++    }
++
++    /** Control: an ID with a space in the middle is allowed. It is listed and can be forgotten. */
++    @Test
++    public void controlUnknownIdWithSpaceInTheMiddleIsListedAndCanBeForgotten() throws Exception {
++        String firstPart = newChargeBoxId();
++        String chargeBoxId = firstPart + " b";
++
++        Assertions.assertEquals(404, connectAndGetRefusalStatus(firstPart + "%20b"),
++            "a station that is not registered must be refused with HTTP 404");
++        Assertions.assertTrue(unknownChargePoints().contains(chargeBoxId),
++            "the station must be listed under 'Unknown Charge Points'");
++
++        pressButton(FORGET_PATH, chargeBoxId);
++
++        Assertions.assertFalse(unknownChargePoints().contains(chargeBoxId),
++            "'Forget' must remove the entry from the list");
++    }
++
++    // -------------------------------------------------------------------------
++    // The cause named in the issue is still in the code
++    // -------------------------------------------------------------------------
++
++    /**
++     * Not a wish, a description of the current state: "Forget" sent for {@code " <id>"} (with a
++     * leading space) removes the entry {@code "<id>"}. The web layer still trims the ID, as the
++     * maintainer explained in issue 837. With the check in the handshake this no longer matters for
++     * the list, because an entry {@code " <id>"} cannot exist.
++     */
++    @Test
++    public void causeIsStillThereWebLayerTrimsTheIdThatTheButtonSends() throws Exception {
++        String chargeBoxId = newChargeBoxId();
++
++        Assertions.assertEquals(404, connectAndGetRefusalStatus(chargeBoxId));
++        Assertions.assertTrue(unknownChargePoints().contains(chargeBoxId));
++
++        pressButton(FORGET_PATH, " " + chargeBoxId);
++
++        Assertions.assertFalse(unknownChargePoints().contains(chargeBoxId),
++            "'Forget' for the ID with a leading space was expected to remove the entry without the space");
++    }
++
++    // -------------------------------------------------------------------------
++    // Helpers
++    // -------------------------------------------------------------------------
++
++    private static String newChargeBoxId() {
++        return "issue836_" + UUID.randomUUID().toString().replace("-", "");
++    }
++
++    /** A registered charge point with the registration status {@code Accepted}. */
++    private String registerChargePoint() {
++        String chargeBoxId = newChargeBoxId();
++        dslContext.insertInto(CHARGE_BOX)
++            .set(CHARGE_BOX.CHARGE_BOX_ID, chargeBoxId)
++            .set(CHARGE_BOX.REGISTRATION_STATUS, RegistrationStatus.ACCEPTED.value())
++            .execute();
++        return chargeBoxId;
++    }
++
++    /**
++     * A station tries to open an OCPP 1.6 JSON connection with the given last part of the URL.
++     *
++     * @return the HTTP status with which the handshake was refused, or {@code null} when the
++     * connection was opened (it is closed again)
++     */
++    private Integer connectAndGetRefusalStatus(String encodedChargeBoxId) {
++        OcppJsonChargePoint chargePoint = new OcppJsonChargePoint(OcppVersion.V_16, encodedChargeBoxId, jsonPath());
++        try {
++            chargePoint.start();
++        } catch (RuntimeException e) {
++            UpgradeException refusal = findUpgradeException(e);
++            Assertions.assertNotNull(refusal, "the connection failed, but not with a refused handshake: " + e);
++            int httpStatus = refusal.getResponseStatusCode();
++            log.info("Handshake for '{}' was refused with HTTP {}", encodedChargeBoxId, httpStatus);
++            return httpStatus;
++        }
++        chargePoint.close();
++        return null;
++    }
++
++    private static UpgradeException findUpgradeException(Throwable t) {
++        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
++            if (cause instanceof UpgradeException upgradeException) {
++                return upgradeException;
++            }
++            if (cause.getCause() == cause) {
++                break;
++            }
++        }
++        return null;
++    }
++
++    /** The IDs under "Unknown Charge Points", as the page "Charge Points" gets them to show. */
++    @SuppressWarnings("unchecked")
++    private List<String> unknownChargePoints() throws Exception {
++        MvcResult result = mockMvc.perform(
++            get(OVERVIEW_PATH)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++        ).andReturn();
++
++        Assertions.assertNull(result.getResolvedException(), "set-up: the page must not end in the error page");
++        Assertions.assertEquals(200, result.getResponse().getStatus(), "set-up: the page must be shown");
++        Assertions.assertNotNull(result.getModelAndView(), "set-up: the page must have a model");
++
++        List<UnidentifiedIncomingObject> unknownList =
++            (List<UnidentifiedIncomingObject>) result.getModelAndView().getModel().get("unknownList");
++        Assertions.assertNotNull(unknownList, "set-up: the page must get the list of unknown charge points");
++
++        return unknownList.stream()
++            .map(UnidentifiedIncomingObject::getKey)
++            .toList();
++    }
++
++    /** No entry for this ID, with or without anything around it. */
++    private void assertNotListedAsUnknown(String chargeBoxId) throws Exception {
++        List<String> listed = unknownChargePoints().stream()
++            .filter(key -> key.contains(chargeBoxId))
++            .toList();
++        Assertions.assertTrue(listed.isEmpty(),
++            "the ID must not appear under 'Unknown Charge Points', but the list has: " + describe(listed));
++    }
++
++    /** Makes characters visible that a log would hide: every entry in quotes, control characters as U+XXXX. */
++    private static String describe(List<String> keys) {
++        StringBuilder sb = new StringBuilder();
++        for (String key : keys) {
++            sb.append('\'');
++            key.chars().forEach(c -> {
++                if (c < 0x20) {
++                    sb.append(String.format("<U+%04X>", c));
++                } else {
++                    sb.append((char) c);
++                }
++            });
++            sb.append("' ");
++        }
++        return sb.toString().trim();
++    }
++
++    /** What the buttons "Forget" and "Add" of the list do: an authenticated POST with a CSRF token. */
++    private void pressButton(String pathTemplate, String chargeBoxId) throws Exception {
++        MvcResult result = mockMvc.perform(
++            post(pathTemplate, chargeBoxId)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++                .with(csrf())
++        ).andReturn();
++
++        Assertions.assertNull(result.getResolvedException(), "set-up: the button must not end in the error page");
++        Assertions.assertEquals(302, result.getResponse().getStatus(),
++            "set-up: the button must answer with a redirect");
++        Assertions.assertEquals(OVERVIEW_PATH, result.getResponse().getRedirectedUrl());
++    }
++
++    /**
++     * Same shape as {@link Helpers#getJsonPath(ServerProperties)}, with the port the server
++     * bound rather than the one it was configured with (the latter is 0 under
++     * {@code RANDOM_PORT}).
++     */
++    private String jsonPath() {
++        return "ws:/"
++            + serverProperties.getAddress()
++            + ":"
++            + port
++            + serverProperties.getServlet().getContextPath()
++            + WebSocketConfiguration.PATH_INFIX;
++    }
++}

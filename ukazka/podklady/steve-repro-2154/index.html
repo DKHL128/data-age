@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 2154: Deleting an OCPP tag permanently deletes historical transactions · Data-Age</title>
+<meta name="description" content="Working document of the public demonstration: Issue 2154: Deleting an OCPP tag permanently deletes historical transactions.">
+<link rel="canonical" href="https://data-age.cz/ukazka/podklady/steve-repro-2154/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Issue 2154: Deleting an OCPP tag permanently deletes historical transactions · Data-Age">
+<meta property="og:description" content="Working document of the public demonstration: Issue 2154: Deleting an OCPP tag permanently deletes historical transactions.">
+<meta property="og:url" content="https://data-age.cz/ukazka/podklady/steve-repro-2154/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../../en/system-map/">System map</a><a href="../../../en/production-audit/">Production audit</a><a href="../../../en/demo/" aria-current="page">Demonstration</a><a href="../../../en/#about">About</a><a href="../../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../../ukazka/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb"><a href="../../../en/">Home</a> / <a href="../../../en/demo/">Demonstration</a> / Issue 2154: Deleting an OCPP tag permanently deletes historical transactions</p>
+<h1>Issue 2154: Deleting an OCPP tag permanently deletes historical transactions</h1>
+<p class="note">Code references point to the public repository at commit <a href="https://github.com/steve-community/steve/tree/4dd9559969f1fb9f7762c373e3511c41cac9c9ec" rel="noopener"><code>4dd9559969</code></a>. This page is a working document of the demonstration, published as it was written.</p>
+<p class="note">Files: <a href="../data/issue-2154-test.patch.txt">the test as a patch</a>. Patches apply to the pinned commit; they carry the project's licence (GPL-3.0). The logs named below are not published here. <a href="../steve-reproductions/">Back to the summary of all reports.</a></p>
+</div></div>
+<section class="doc"><div class="wrap">
+<nav class="toc" aria-label="Contents"><ol><li><a href="#what-the-report-says">What the report says</a></li><li><a href="#what-the-maintainer-answered-comments-of-2026-10-15-and-2026-10-20">What the maintainer answered (comments of 2026-10-15 and 2026-10-20)</a></li><li><a href="#what-really-happens-and-why">What really happens and why</a></li><li><a href="#the-test">The test</a></li><li><a href="#result-at-the-pinned-commit">Result at the pinned commit</a></li><li><a href="#why-there-is-no-fix">Why there is no fix</a></li><li><a href="#how-sure-and-what-remains-unverified">How sure, and what remains unverified</a></li><li><a href="#files">Files</a></li></ol></nav>
+<ul><li>Report: <a href="https://github.com/steve-community/steve/issues/2154" rel="noopener">https://github.com/steve-community/steve/issues/2154</a> (open, created 2026-10-13, 4 comments)</li><li>Pinned commit: <code>4dd9559969f1fb9f7762c373e3511c41cac9c9ec</code></li><li>Outcome: <strong>reproduced, no fix</strong>. The behaviour is exactly as reported. A maintainer answered in the issue that it is intended, and refused the proposed change. So there is a test that shows the behaviour, and no fix on purpose.</li></ul>
+<p>Every statement below is marked <code>read</code> (seen in the code or in a log of my own run), <code>inferred</code> (concluded from what was read) or <code>not verified</code>. Paths are relative to the repository root and valid at the pinned commit.</p>
+<h2 id="what-the-report-says">What the report says</h2>
+<p>When an OCPP tag (an RFID card or another charging credential) is deleted, every charging transaction that was started with it disappears as well. The reporter expects the history to survive, because a credential and a finished transaction have different lifetimes (billing, reporting). He proposes to remove the cascading delete and to change the queries.</p>
+<h2 id="what-the-maintainer-answered-comments-of-2026-10-15-and-2026-10-20">What the maintainer answered (comments of 2026-10-15 and 2026-10-20)</h2>
+<p>Deleting a tag is meant as a hard deletion of the tag and its data, and the page says so in a tooltip. To take a card out of use and keep its history, the tag should be blocked instead. He does not support the proposed schema change. He would support clearer wording and a clearer confirmation in the web interface, and is open to discussing a "retire" or soft-delete workflow. The discussion in the issue is still going on.</p>
+<h2 id="what-really-happens-and-why">What really happens and why</h2>
+<ol><li><code>read</code> The "Delete" button of the OCPP tag page posts to <code>/manager/ocppTags/delete/{pk}</code>: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/webapp/templates/data-man/ocppTags.html#L167-L169" title="src/main/webapp/templates/data-man/ocppTags.html:167-169" rel="noopener">ocppTags.html:167-169</a>. It is a plain form. I found no confirmation step for it (searched the templates and scripts for "confirm").</li><li><code>read</code> The controller and the service delete the row of the tag: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/controller/OcppTagsController.java#L149-L153" title="src/main/java/de/rwth/idsg/steve/web/controller/OcppTagsController.java:149-153" rel="noopener">OcppTagsController.java:149-153</a>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/service/OcppTagService.java#L185-L189" title="src/main/java/de/rwth/idsg/steve/service/OcppTagService.java:185-189" rel="noopener">OcppTagService.java:185-189</a>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/repository/impl/OcppTagRepositoryImpl.java#L286-L294" title="src/main/java/de/rwth/idsg/steve/repository/impl/OcppTagRepositoryImpl.java:286-294" rel="noopener">OcppTagRepositoryImpl.java:286-294</a>.</li><li><code>read</code> The database deletes the transactions of the tag with it: <code>FK_transaction_ocpp_tag_id_tag ... ON DELETE CASCADE</code> in <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/resources/db/migration/B1_0_5__stevedb.sql#L286" title="src/main/resources/db/migration/B1_0_5__stevedb.sql:286" rel="noopener">B1_0_5__stevedb.sql:286</a>. The same holds for reservations (<code>:220</code>). No later migration touches the two constraints (searched <code>V1_0_6</code> to <code>V1_1_6</code>), and the test database built from all migrations still shows them (<code>SHOW CREATE TABLE</code>, my run).</li><li><code>read</code> The history queries join the tag table with an inner join, so a transaction without its tag would not be listed anyway: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/repository/impl/TransactionRepositoryImpl.java#L93" title="src/main/java/de/rwth/idsg/steve/repository/impl/TransactionRepositoryImpl.java:93" rel="noopener">TransactionRepositoryImpl.java:93</a> and <code>:135</code>.</li><li><code>read</code> The warning exists, as a tooltip on an info icon above the table: "Deleting an OCPP tag causes losing all related information including transactions and reservations." <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/webapp/templates/data-man/ocppTags.html#L69-L74" title="src/main/webapp/templates/data-man/ocppTags.html:69-74" rel="noopener">ocppTags.html:69-74</a>.</li></ol>
+<p>The behaviour is <strong>present</strong> at the pinned commit, and it is deliberate in the schema.</p>
+<h2 id="the-test">The test</h2>
+<p><code>src/test/java/de/rwth/idsg/steve/issues/Issue2154IT.java</code> (new file, 260 lines; the whole application on a random port).</p>
+<ul><li><code>transactionHistorySurvivesDeletionOfItsOcppTag</code>. The registered station runs one complete charging transaction with a tag over OCPP 1.6 JSON (BootNotification, StartTransaction, StopTransaction). The test checks that the transaction is in the history. Then the tag is deleted with the "Delete" button (authenticated POST with a CSRF token through the real controller). Then the history is read with the query of the "Transactions" page. The test asserts that the transaction is still there. This is what the report expects.</li><li><strong>Control:</strong> <code>controlTransactionHistorySurvivesDeletionOfAnotherOcppTag</code>. The same steps, but the deleted tag is a second one that never started a transaction. It passes, so the set-up (transaction, deletion through the web form, reading the history) works.</li></ul>
+<p>The test states the expectation of the report. It is evidence that the behaviour exists. It is not a ruling that the behaviour is a defect; the maintainer says it is not.</p>
+<h2 id="result-at-the-pinned-commit">Result at the pinned commit</h2>
+<p>Command (in the container, see the summary, part 1): <code>./mvnw -B -Ptest,mariadb -Dtest=Issue2154IT test</code></p>
+<p>Log: <code>logs/01-at-pinned-commit-Issue2154IT.log</code>. Result: <strong>Tests run: 2, Failures: 1, Errors: 0, Skipped: 0</strong>, <code>BUILD FAILURE</code>.</p>
+<p>Key lines (<code>read</code>):</p>
+<pre><code>line 511  OcppTagService - Deleted Ocpp Tag with ocppTagPk=2 and ocppTagId=issue2154_dcd4a48cc2
+line 553  Issue2154IT.transactionHistorySurvivesDeletionOfItsOcppTag:146 The transaction history lost the transaction 1
+          when the OCPP tag &#x27;issue2154_dcd4a48cc2&#x27; that started it was deleted (rows left in transaction_start: 0)
+          ==&gt; expected: &lt;[1]&gt; but was: &lt;[]&gt;</code></pre>
+<p>The control test passes.</p>
+<h2 id="why-there-is-no-fix">Why there is no fix</h2>
+<ul><li>The owner of the project has said in the issue that the behaviour is intended and that he will not accept the proposed schema and query changes. A patch that does it anyway would be a patch against a stated decision.</li><li>The alternatives he is open to (clearer wording and confirmation, a "retire" workflow, excluding inactive tags from quotas) are product decisions and new features, not a fix that makes this test pass. They were not attempted.</li><li>So there is no <code>fix.patch</code> in this folder, and no "after the fix" run.</li></ul>
+<h2 id="how-sure-and-what-remains-unverified">How sure, and what remains unverified</h2>
+<ul><li>Sure: the behaviour exists at the pinned commit. It was run; the log is in <code>logs/</code>.</li><li><code>not verified</code> The maintainer's alternative: that a blocked tag (maximum active transaction count 0) keeps its history and is refused at the station. It follows from the schema (nothing is deleted), but I did not run it.</li><li><code>not verified</code> Reservations of a deleted tag (same cascade, point 3). Not run.</li><li>The baseline logs are copied to <code>logs/</code> for completeness. No suite run with a fix exists, because there is no fix.</li></ul>
+<h2 id="files">Files</h2>
+<ul><li><code>test.patch</code>: <code>git diff</code> of the test against the pinned commit</li><li>no <code>fix.patch</code> (see above)</li><li><code>logs/</code>: baseline, run of the test at the pinned commit</li></ul>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../../en/system-map/">System map</a></p><p><a href="../../../en/production-audit/">Production audit</a></p><p><a href="../../../en/demo/">Demonstration</a></p><p><a href="../../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

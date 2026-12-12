@@ -1,0 +1,266 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue2154IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue2154IT.java
+new file mode 100644
+index 00000000..88c5839c
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue2154IT.java
+@@ -0,0 +1,260 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.config.WebSocketConfiguration;
++import de.rwth.idsg.steve.ocpp.OcppVersion;
++import de.rwth.idsg.steve.repository.TransactionRepository;
++import de.rwth.idsg.steve.repository.dto.Transaction;
++import de.rwth.idsg.steve.utils.Helpers;
++import de.rwth.idsg.steve.utils.OcppJsonChargePoint;
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import de.rwth.idsg.steve.web.dto.TransactionQueryForm;
++import lombok.extern.slf4j.Slf4j;
++import ocpp.cs._2015._10.AuthorizationStatus;
++import ocpp.cs._2015._10.BootNotificationRequest;
++import ocpp.cs._2015._10.BootNotificationResponse;
++import ocpp.cs._2015._10.RegistrationStatus;
++import ocpp.cs._2015._10.StartTransactionRequest;
++import ocpp.cs._2015._10.StartTransactionResponse;
++import ocpp.cs._2015._10.StopTransactionRequest;
++import ocpp.cs._2015._10.StopTransactionResponse;
++import org.joda.time.DateTime;
++import org.jooq.DSLContext;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.boot.web.server.autoconfigure.ServerProperties;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++import org.springframework.web.context.WebApplicationContext;
++
++import java.util.List;
++import java.util.UUID;
++
++import static de.rwth.idsg.steve.utils.Helpers.getRandomString;
++import static jooq.steve.db.tables.OcppTag.OCPP_TAG;
++import static jooq.steve.db.tables.TransactionStart.TRANSACTION_START;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++/**
++ * Issue 2154: deleting an OCPP tag in the web interface also deletes every transaction that was
++ * started with this tag. {@code transaction_start.id_tag} references {@code ocpp_tag.id_tag} with
++ * {@code ON DELETE CASCADE}. The report expects that the charging history survives the deletion
++ * of the credential.
++ *
++ * <p>IMPORTANT: a maintainer has answered in the issue that this is the intended behaviour
++ * ("hard deletion", announced by a tooltip on the OCPP tag page), and that a tag should be
++ * blocked, not deleted, when its history is to be kept. So this test states what the REPORT
++ * expects. It shows that the reported behaviour exists. It does not settle whether the behaviour
++ * is a defect.
++ *
++ * <p>The test does what the report describes: a station runs a complete charging transaction with
++ * a tag over OCPP 1.6 JSON, then the tag is deleted with the "Delete" button of the OCPP tag
++ * page, then the transaction history is read the way the "Transactions" page reads it.
++ *
++ * <p>The control test does the same, but deletes another tag that was never used. It passes and
++ * shows that the set-up (transaction, deletion through the web form, reading the history) works.
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/2154">Issue 2154</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
++public class Issue2154IT {
++
++    private static final String DELETE_PATH = "/manager/ocppTags/delete/";
++    private static final String OVERVIEW_PATH = "/manager/ocppTags";
++
++    private static final int CONNECTOR_ID = 1;
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private ServerProperties serverProperties;
++
++    @Autowired
++    private WebApplicationContext webApplicationContext;
++
++    @Autowired
++    private TransactionRepository transactionRepository;
++
++    /** The port the server actually bound. See {@code Issue2107IT} for why not a fixed port. */
++    @LocalServerPort
++    private int port;
++
++    private MockMvc mockMvc;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++
++        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
++            .apply(springSecurity())
++            .build();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    /**
++     * What the report expects. FAILS at the moment: the transaction is deleted together with the
++     * tag. See the note in the class comment: the maintainer calls this intended.
++     */
++    @Test
++    public void transactionHistorySurvivesDeletionOfItsOcppTag() throws Exception {
++        String tagOfTheTransaction = addOcppTag();
++        int transactionId = chargeOnce(tagOfTheTransaction);
++        Assertions.assertEquals(List.of(transactionId), transactionHistory(),
++            "set-up: the finished transaction must be in the history before anything is deleted");
++
++        deleteOcppTagWithTheDeleteButton(tagOfTheTransaction);
++
++        Assertions.assertEquals(List.of(transactionId), transactionHistory(),
++            "The transaction history lost the transaction " + transactionId + " when the OCPP tag '"
++                + tagOfTheTransaction + "' that started it was deleted (rows left in transaction_start: "
++                + dslContext.fetchCount(TRANSACTION_START) + ")");
++    }
++
++    /** Control: the same steps, but the deleted tag is one that never started a transaction. */
++    @Test
++    public void controlTransactionHistorySurvivesDeletionOfAnotherOcppTag() throws Exception {
++        String tagOfTheTransaction = addOcppTag();
++        String unusedTag = addOcppTag();
++        int transactionId = chargeOnce(tagOfTheTransaction);
++        Assertions.assertEquals(List.of(transactionId), transactionHistory(),
++            "set-up: the finished transaction must be in the history before anything is deleted");
++
++        deleteOcppTagWithTheDeleteButton(unusedTag);
++
++        Assertions.assertEquals(List.of(transactionId), transactionHistory(),
++            "deleting an unrelated tag must not change the history");
++    }
++
++    private String addOcppTag() {
++        String idTag = "issue2154_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
++        dslContext.insertInto(OCPP_TAG)
++            .set(OCPP_TAG.ID_TAG, idTag)
++            .execute();
++        return idTag;
++    }
++
++    /** One complete charging transaction of the registered station: boot, start, stop. */
++    private int chargeOnce(String idTag) {
++        OcppJsonChargePoint chargePoint = new OcppJsonChargePoint(
++            OcppVersion.V_16, __DatabasePreparer__.getRegisteredChargeBoxId(), jsonPath()).start();
++        try {
++            BootNotificationResponse boot = chargePoint.send(
++                new BootNotificationRequest()
++                    .withChargePointVendor(getRandomString())
++                    .withChargePointModel(getRandomString()),
++                BootNotificationResponse.class
++            );
++            Assertions.assertEquals(RegistrationStatus.ACCEPTED, boot.getStatus(), "set-up: the station must boot");
++
++            DateTime startedAt = DateTime.now().minusMinutes(30);
++            StartTransactionResponse start = chargePoint.send(
++                new StartTransactionRequest()
++                    .withConnectorId(CONNECTOR_ID)
++                    .withIdTag(idTag)
++                    .withMeterStart(0)
++                    .withTimestamp(startedAt),
++                StartTransactionResponse.class
++            );
++            Assertions.assertEquals(AuthorizationStatus.ACCEPTED, start.getIdTagInfo().getStatus(),
++                "set-up: the tag must be accepted for the transaction");
++
++            StopTransactionResponse stop = chargePoint.send(
++                new StopTransactionRequest()
++                    .withTransactionId(start.getTransactionId())
++                    .withIdTag(idTag)
++                    .withMeterStop(7400)
++                    .withTimestamp(startedAt.plusMinutes(20)),
++                StopTransactionResponse.class
++            );
++            Assertions.assertNotNull(stop, "set-up: the transaction must be stopped");
++
++            return start.getTransactionId();
++        } finally {
++            chargePoint.close();
++        }
++    }
++
++    /** What the "Delete" button on the OCPP tag page does: an authenticated POST with a CSRF token. */
++    private void deleteOcppTagWithTheDeleteButton(String idTag) throws Exception {
++        Integer ocppTagPk = dslContext.select(OCPP_TAG.OCPP_TAG_PK)
++            .from(OCPP_TAG)
++            .where(OCPP_TAG.ID_TAG.eq(idTag))
++            .fetchOne(OCPP_TAG.OCPP_TAG_PK);
++        Assertions.assertNotNull(ocppTagPk, "set-up: the tag must exist before it is deleted");
++
++        MvcResult result = mockMvc.perform(
++            post(DELETE_PATH + ocppTagPk)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++                .with(csrf())
++        ).andReturn();
++
++        Assertions.assertNull(result.getResolvedException(), "set-up: the deletion must not end in the error page");
++        Assertions.assertEquals(302, result.getResponse().getStatus(), "set-up: the deletion must be answered with a redirect");
++        Assertions.assertEquals(OVERVIEW_PATH, result.getResponse().getRedirectedUrl());
++        Assertions.assertEquals(0, dslContext.fetchCount(OCPP_TAG, OCPP_TAG.ID_TAG.eq(idTag)),
++            "set-up: the tag must be gone after the deletion");
++    }
++
++    /** The ids of all transactions, read with the query of the "Transactions" page (type: all). */
++    private List<Integer> transactionHistory() {
++        TransactionQueryForm form = new TransactionQueryForm();
++        form.setType(TransactionQueryForm.QueryType.ALL);
++        return transactionRepository.getTransactions(form)
++            .stream()
++            .map(Transaction::getId)
++            .toList();
++    }
++
++    /**
++     * Same shape as {@link Helpers#getJsonPath(ServerProperties)}, with the port the server
++     * bound rather than the one it was configured with (the latter is 0 under
++     * {@code RANDOM_PORT}).
++     */
++    private String jsonPath() {
++        return "ws:/"
++            + serverProperties.getAddress()
++            + ":"
++            + port
++            + serverProperties.getServlet().getContextPath()
++            + WebSocketConfiguration.PATH_INFIX;
++    }
++}

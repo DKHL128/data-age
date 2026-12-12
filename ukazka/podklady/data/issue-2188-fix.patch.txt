@@ -1,0 +1,19 @@
+diff --git a/src/main/resources/db/migration/V1_1_7__connector_status_utf8mb4.sql b/src/main/resources/db/migration/V1_1_7__connector_status_utf8mb4.sql
+new file mode 100644
+index 00000000..3bf7acde
+--- /dev/null
++++ b/src/main/resources/db/migration/V1_1_7__connector_status_utf8mb4.sql
+@@ -0,0 +1,13 @@
++-- Issue #2188: the three free-text fields of an OCPP StatusNotification.req (info, vendorId,
++-- vendorErrorCode) are stored in connector_status. The table is utf8mb3, which cannot hold
++-- characters above U+FFFF (4-byte UTF-8 sequences, e.g. emoji), so such a request failed with
++-- "Incorrect string value" and the station got a CALLERROR InternalError.
++--
++-- Only these three columns are converted, not the table and not the database:
++-- they are not part of any key, index, join or comparison, so the collation of utf8mb4 has
++-- no effect on uniqueness or on index use. The other columns of the table (status, error_code)
++-- hold OCPP enum values and stay as they are.
++ALTER TABLE connector_status
++    MODIFY COLUMN error_info VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
++    MODIFY COLUMN vendor_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
++    MODIFY COLUMN vendor_error_code VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL;

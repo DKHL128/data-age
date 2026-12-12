@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production audit at a fixed price · Data-Age</title>
+<meta name="description" content="We replace sensitive data in production logs with tokens, sort the problems by cause, reproduce the most important errors with a test and propose a fix. Read-only, fixed price.">
+<link rel="canonical" href="https://data-age.cz/en/production-audit/">
+<link rel="alternate" hreflang="cs" href="https://data-age.cz/audit-produkce/">
+<link rel="alternate" hreflang="en" href="https://data-age.cz/en/production-audit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Production audit at a fixed price · Data-Age">
+<meta property="og:description" content="We replace sensitive data in production logs with tokens, sort the problems by cause, reproduce the most important errors with a test and propose a fix. Read-only, fixed price.">
+<meta property="og:url" content="https://data-age.cz/en/production-audit/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../en/system-map/">System map</a><a href="../../en/production-audit/" aria-current="page">Production audit</a><a href="../../en/demo/">Demonstration</a><a href="../../en/#about">About</a><a href="../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../audit-produkce/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb no-print"><a href="../../en/">Home</a> / Production audit</p>
+<h1>Production audit</h1>
+<p class="lead">In one to two weeks we find out which errors keep coming back in your production, why, and how to fix them. We only read: we write nothing into production.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=Production%20audit">Book an intro call</a></div>
+</div></div>
+
+<section><div class="wrap">
+<div class="cols">
+<div><h2>When it fits</h2><ul class="check"><li>Errors keep coming back in production and nobody has the time to trace them.</li><li>Support deals with the consequences; the causes stay.</li><li>There are more logs than anyone can read, and so many alerts that people stopped watching them.</li><li>You are taking over a system and want to know what state it is in.</li></ul></div>
+<div><h2>What you get</h2><ol class="rules"><li><strong>A list of cases.</strong> Problems from the logs grouped by cause, with frequency and impact. Each with evidence: a masked log extract and the place in the code.</li><li><strong>Reproductions.</strong> The most important errors reproduced by a test that fails because of the error. So you know for certain that the error exists and that we understand it.</li><li><strong>Fix proposals.</strong> As pull requests for your team to review. We merge nothing ourselves.</li><li><strong>A data-masking report.</strong> What was masked in the data, by which rules, and what the model saw.</li><li><strong>Recommendations.</strong> What to fix now, what to watch, and whether a continuous watch would pay off for you.</li></ol></div>
+</div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+<h2>How it goes</h2>
+<ol class="steps"><li><b>Before the start</b><span>Intro call, non-disclosure agreement, scope and fixed price.</span></li><li><b>Preparation</b><span>Read-only access to logs and code. We propose the masking rules, you approve them.</span></li><li><b>Week one</b><span>Collecting logs, masking, sorting problems by cause. A first list halfway through.</span></li><li><b>Week two</b><span>Reproducing the most important errors, fix proposals, hand-over.</span></li></ol>
+</div></section>
+
+<section><div class="wrap">
+<div class="cols">
+<div><h2>What we need from you</h2><ul class="check"><li>An export of service logs or read-only access to them. Optionally database logs and support requests.</li><li>Read-only access to the source code.</li><li>A person who approves the masking rules and goes through the findings with us, about six hours in total.</li><li>For reproducing errors, a test environment or the possibility to run tests from your repository.</li></ul></div>
+<div><h2>What will not happen</h2><ul class="check"><li>We write nothing into production and run nothing in it.</li><li>The language model never sees raw production data. It gets only the copy with masked data.</li><li>We do not deploy fixes. Your team decides.</li></ul></div>
+</div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+<h2>Price</h2>
+<div class="price"><table><thead><tr><th>Scope</th><th>Duration</th><th>Price excl. VAT</th></tr></thead><tbody><tr><td>One service, one week of logs</td><td>1 week</td><td class="num">CZK 75,000</td></tr><tr><td>A system of up to 20 services, two weeks of logs</td><td>2 weeks</td><td class="num">CZK 190,000</td></tr><tr><td>A larger system or further sources</td><td>by scope</td><td class="num">quoted in advance</td></tr></tbody></table>
+<p class="note">The price is fixed. A follow-up continuous watch with fixes costs from CZK 120,000 a month, by system size.</p></div>
+</div></section>
+
+<section class="no-print"><div class="wrap">
+<h2>Frequent questions</h2>
+<details><summary>How do you make sure personal data does not reach the AI?</summary><p>The logs first go through a script that replaces personal and business data with placeholder tokens. The same value always gets the same token, so connections stay readable. A value stays readable only when its field is on the approved list of technical fields. The script checks every batch after itself and withholds the whole batch if it finds leftovers. Technically this is pseudonymisation: the conversion key never reaches the language model. The script runs in your environment or on a dedicated machine, you approve the rules, and we write down their limits in advance.</p></details><details><summary>We have monitoring and alerts. Why an audit?</summary><p>Monitoring tells you that something is happening. The audit tells you why: it goes from the log record through the place in the code to a test that shows the error, and to a fix proposal.</p></details><details><summary>How many errors will you find?</summary><p>We do not know in advance and do not promise a number. We promise the method and the evidence: for each case you see what we started from and how sure we are.</p></details><details><summary>What if you find nothing important?</summary><p>That is a result too. You get a documented list of what is in the logs and a confirmation that nothing serious keeps coming back.</p></details>
+</div></section>
+
+<section class="cta"><div class="wrap narrow">
+<h2>Want to see the method on real code?</h2>
+<p>Have a look at the <a href="../../en/demo/">demonstration on public systems</a>, or book a half-hour intro call.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=Production%20audit">info@data-age.cz</a></div>
+</div></section>
+<div class="wrap"><p class="print-contact">Data-Age, s.r.o. · info@data-age.cz · data-age.cz · Slavíkova 1190/18, Prague 3, Czech Republic · ID 14109913</p></div>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../en/system-map/">System map</a></p><p><a href="../../en/production-audit/">Production audit</a></p><p><a href="../../en/demo/">Demonstration</a></p><p><a href="../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

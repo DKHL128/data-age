@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 1942: registration status at connect · Data-Age</title>
+<meta name="description" content="Working document of the public demonstration: Issue 1942: registration status at connect.">
+<link rel="canonical" href="https://data-age.cz/ukazka/podklady/steve-repro-1942/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Issue 1942: registration status at connect · Data-Age">
+<meta property="og:description" content="Working document of the public demonstration: Issue 1942: registration status at connect.">
+<meta property="og:url" content="https://data-age.cz/ukazka/podklady/steve-repro-1942/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../../en/system-map/">System map</a><a href="../../../en/production-audit/">Production audit</a><a href="../../../en/demo/" aria-current="page">Demonstration</a><a href="../../../en/#about">About</a><a href="../../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../../ukazka/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb"><a href="../../../en/">Home</a> / <a href="../../../en/demo/">Demonstration</a> / Issue 1942: registration status at connect</p>
+<h1>Issue 1942: registration status at connect</h1>
+<p class="note">Code references point to the public repository at commit <a href="https://github.com/steve-community/steve/tree/4dd9559969f1fb9f7762c373e3511c41cac9c9ec" rel="noopener"><code>4dd9559969</code></a>. This page is a working document of the demonstration. It is published as it was written, except that passages touching security are worded generally; the method page says how.</p>
+<p class="note">The test and the fix for this report exist; they are not published here. The logs named below are not published here. <a href="../steve-reproductions/">Back to the summary of all reports.</a></p>
+</div></div>
+<section class="doc"><div class="wrap">
+<nav class="toc" aria-label="Contents"><ol><li><a href="#what-the-report-says">What the report says</a></li><li><a href="#what-really-happens-and-why">What really happens and why</a></li><li><a href="#the-test">The test</a></li><li><a href="#before-the-fix">Before the fix</a></li><li><a href="#the-fix">The fix</a></li><li><a href="#after-the-fix">After the fix</a></li><li><a href="#how-sure-and-what-remains-unverified">How sure, and what remains unverified</a></li><li><a href="#files">Files</a></li></ol></nav>
+<ul><li>Report: <a href="https://github.com/steve-community/steve/issues/1942" rel="noopener">https://github.com/steve-community/steve/issues/1942</a> (open, created 2026-01-22, 1 comment, written by a maintainer)</li><li>Pinned commit: <code>4dd9559969f1fb9f7762c373e3511c41cac9c9ec</code></li><li>Outcome: <strong>reproduced and fixed</strong></li><li>Honest note on the kind of report: it is the maintainer's own ticket. He describes behaviour he wants changed and says he wants "to open this behaviour to discussion again". The current behaviour is deliberate in the code. The fix is small, but its details are his to choose.</li><li>Security: this report touches access control. This page stays at a general level; the report itself is public. Details are kept out of the public copy.</li></ul>
+<p>Every statement below is marked <code>read</code> (seen in the code or in a log of my own run), <code>inferred</code> (concluded from what was read) or <code>not verified</code>. Paths are relative to the repository root and valid at the pinned commit.</p>
+<h2 id="what-the-report-says">What the report says</h2>
+<p>The report concerns how the registration status of a station is applied when the station connects. It has two points. Its text and the maintainer's reasons are in the ticket.</p>
+<h2 id="what-really-happens-and-why">What really happens and why</h2>
+<p><code>read</code> Registration status is applied differently for SOAP and JSON stations. Comments in the code describe the behaviour, so it is deliberate (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java#L85-L95" title="src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java:85-95" rel="noopener">OcppWebSocketHandshakeHandler.java:85-95</a>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/service/CentralSystemService16_Service.java#L114-L139" title="src/main/java/de/rwth/idsg/steve/service/CentralSystemService16_Service.java:114-139" rel="noopener">CentralSystemService16_Service.java:114-139</a>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/soap/MessageHeaderInterceptor.java#L88-L94" title="src/main/java/de/rwth/idsg/steve/ocpp/soap/MessageHeaderInterceptor.java:88-94" rel="noopener">MessageHeaderInterceptor.java:88-94</a>).</p>
+<p>So one point of the report is <strong>still present</strong> at the pinned commit, and the other point (the one the report asks to "double check") is confirmed: it already works as the report expects.</p>
+<h2 id="the-test">The test</h2>
+<p><code>src/test/java/de/rwth/idsg/steve/issues/Issue1942IT.java</code> (new file, 245 lines, in the style of <code>Issue2107IT</code>: the whole application on a random port, a real connection made with the project's test client).</p>
+<ul><li>One test states the behaviour the report asks for. It fails before the fix and passes after it.</li><li><strong>Controls:</strong> 2 runs for behaviour the report does not ask to change, and 2 tests for the point that already works as the report expects. They pass before and after the fix.</li></ul>
+<h2 id="before-the-fix">Before the fix</h2>
+<p>Command (in the container, see the summary, part 1): <code>./mvnw -B -Ptest,mariadb -Dtest=Issue1942IT test</code></p>
+<p>Log: <code>logs/01-before-fix-Issue1942IT.log</code>. Result: <strong>Tests run: 5, Failures: 1, Errors: 0, Skipped: 0</strong>, <code>BUILD FAILURE</code>.</p>
+<p>The test that fails is the one that states the reported behaviour (<code>read</code>). The four other tests pass. So the failure is the reported behaviour, not the set-up.</p>
+<h2 id="the-fix">The fix</h2>
+<p>One file (11 lines added, 1 changed). It changes the behaviour in the scope the report asks for; what the report does not ask to change works as before. Two choices are the maintainers'; the test leaves one open.</p>
+<h2 id="after-the-fix">After the fix</h2>
+<div class="table-scroll"><table class="data"><thead><tr><th>Run</th><th>Log</th><th>Result</th></tr></thead><tbody><tr><td>New test only</td><td><code>logs/02-after-fix-Issue1942IT.log</code></td><td>Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr><tr><td>Whole suite, step 1 (<code>clean package</code>)</td><td><code>logs/03-after-fix-clean-package.log</code></td><td>Tests run: 425, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr><tr><td>Whole suite, step 2 (<code>-Dtest=&#x27;*IT&#x27; test</code>)</td><td><code>logs/04-after-fix-IT.log</code></td><td>Tests run: 237, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr></tbody></table></div>
+<p>Baseline at the pinned commit (<code>logs/00-baseline-clean-package.log</code>, <code>logs/00-baseline-IT.log</code>): 425 and 232 tests, 0 failures, 0 errors, 0 skipped. 237 = 232 + the 5 new tests. No new failures.</p>
+<h2 id="how-sure-and-what-remains-unverified">How sure, and what remains unverified</h2>
+<ul><li>Sure: at the pinned commit the reported behaviour is present, and with the change it is gone, while the controls still pass. All of it was run.</li><li>The fix stays within what the report asks.</li><li><code>not verified</code> OCPP 1.2 and 1.5. The code concerned is shared by all versions (<code>read</code>), the test uses 1.6 only.</li><li><code>not verified</code> Stations with security profiles 1 to 3 (password, TLS). The test uses profile 0.</li></ul>
+<h2 id="files">Files</h2>
+<ul><li>The test and the fix for this report exist, each as a <code>git diff</code> against the pinned commit; they are not published here.</li><li><code>logs/</code>: baseline, before fix, after fix</li></ul>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../../en/system-map/">System map</a></p><p><a href="../../../en/production-audit/">Production audit</a></p><p><a href="../../../en/demo/">Demonstration</a></p><p><a href="../../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

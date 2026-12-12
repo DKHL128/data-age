@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point · Data-Age</title>
+<meta name="description" content="Working document of the public demonstration: Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point.">
+<link rel="canonical" href="https://data-age.cz/ukazka/podklady/steve-repro-964/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point · Data-Age">
+<meta property="og:description" content="Working document of the public demonstration: Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point.">
+<meta property="og:url" content="https://data-age.cz/ukazka/podklady/steve-repro-964/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../../en/system-map/">System map</a><a href="../../../en/production-audit/">Production audit</a><a href="../../../en/demo/" aria-current="page">Demonstration</a><a href="../../../en/#about">About</a><a href="../../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../../ukazka/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb"><a href="../../../en/">Home</a> / <a href="../../../en/demo/">Demonstration</a> / Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point</p>
+<h1>Issue 964: Unable to edit SteVe internal properties of charging profile while assigned to charge point</h1>
+<p class="note">Code references point to the public repository at commit <a href="https://github.com/steve-community/steve/tree/4dd9559969f1fb9f7762c373e3511c41cac9c9ec" rel="noopener"><code>4dd9559969</code></a>. This page is a working document of the demonstration, published as it was written.</p>
+<p class="note">Files: <a href="../data/issue-964-test.patch.txt">the test as a patch</a>, <a href="../data/issue-964-fix.patch.txt">the fix as a patch</a>. Patches apply to the pinned commit; they carry the project's licence (GPL-3.0). The logs named below are not published here. <a href="../steve-reproductions/">Back to the summary of all reports.</a></p>
+</div></div>
+<section class="doc"><div class="wrap">
+<nav class="toc" aria-label="Contents"><ol><li><a href="#what-the-report-says">What the report says</a></li><li><a href="#what-really-happens-and-why">What really happens and why</a></li><li><a href="#the-test">The test</a></li><li><a href="#before-the-fix">Before the fix</a></li><li><a href="#the-fix">The fix</a></li><li><a href="#after-the-fix">After the fix</a></li><li><a href="#how-sure-and-what-remains-unverified">How sure, and what remains unverified</a></li><li><a href="#files">Files</a></li></ol></nav>
+<ul><li>Report: <a href="https://github.com/steve-community/steve/issues/964" rel="noopener">https://github.com/steve-community/steve/issues/964</a> (open, created 2022-11-11, 2 comments, label <code>enhancement</code>)</li><li>Pinned commit: <code>4dd9559969f1fb9f7762c373e3511c41cac9c9ec</code></li><li>Outcome: <strong>reproduced and fixed</strong></li><li>Honest note on the kind of report: the reporter filed it as a problem ("unnecessary restriction"), the maintainer labelled it <code>enhancement</code>. The behaviour is exactly as reported. Whether to call it a bug or a missing feature is a matter of view. The fix changes behaviour that the code has on purpose, in the scope the maintainer and the reporter agreed on in the comments.</li></ul>
+<p>Every statement below is marked <code>read</code> (seen in the code or in a log of my own run), <code>inferred</code> (concluded from what was read) or <code>not verified</code>. Paths are relative to the repository root and valid at the pinned commit.</p>
+<h2 id="what-the-report-says">What the report says</h2>
+<p>A charging profile that is assigned to a charging station cannot be edited at all in the web interface. The "Charging Profile Details" form answers with <code>SteveException: Cannot modify this charging profile, since the following stations are still using it</code>. The reporter wants to edit the two SteVe-internal fields, Description and Additional Note, because they are not sent to the station. The maintainer asked whether these two are the only fields to free; the reporter answered "Yes, correct." (comments of 2022-11-20). Nothing happened since.</p>
+<h2 id="what-really-happens-and-why">What really happens and why</h2>
+<ol><li><code>read</code> The form posts to <code>/manager/chargingProfiles/update</code> (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/webapp/templates/data-man/chargingProfileDetails.html#L43" title="src/main/webapp/templates/data-man/chargingProfileDetails.html:43" rel="noopener">chargingProfileDetails.html:43</a>); Description and Additional Note are in <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/webapp/templates/data-man/00-charging-profile.html#L27" title="src/main/webapp/templates/data-man/00-charging-profile.html:27" rel="noopener">00-charging-profile.html:27</a> and <code>:64</code>.</li><li><code>read</code> The controller calls the repository: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/controller/ChargingProfilesController.java#L102-L111" title="src/main/java/de/rwth/idsg/steve/web/controller/ChargingProfilesController.java:102-111" rel="noopener">ChargingProfilesController.java:102-111</a>.</li><li><code>read</code> The first thing <code>update</code> does is <code>checkProfileUsage</code>: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java#L309-L310" title="src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java:309-310" rel="noopener">ChargingProfileRepositoryImpl.java:309-310</a>. If any station uses the profile, it throws, whatever the form holds: <code>:365-375</code> (message at <code>:373</code>).</li><li><code>read</code> A profile counts as used from the moment a station accepted <code>SetChargingProfile</code> for it (not for profiles of purpose <code>TxProfile</code>): <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/task/SetChargingProfileTaskFromDB.java#L68-L71" title="src/main/java/de/rwth/idsg/steve/ocpp/task/SetChargingProfileTaskFromDB.java:68-71" rel="noopener">SetChargingProfileTaskFromDB.java:68-71</a> calls <code>setProfile</code>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java#L72-L84" title="src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java:72-84" rel="noopener">ChargingProfileRepositoryImpl.java:72-84</a>.</li><li><code>read</code> Description and note are not part of what is sent to the station: the mapping to the OCPP profile, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/utils/mapper/ChargingProfileDetailsMapper.java#L44-L77" title="src/main/java/de/rwth/idsg/steve/utils/mapper/ChargingProfileDetailsMapper.java:44-77" rel="noopener">ChargingProfileDetailsMapper.java:44-77</a>, does not read them (they are read only for the web form, <code>:85-86</code>).</li></ol>
+<p>The behaviour is <strong>still present</strong> at the pinned commit.</p>
+<h2 id="the-test">The test</h2>
+<p><code>src/test/java/de/rwth/idsg/steve/issues/Issue964IT.java</code> (new file, 378 lines). It starts the whole application and works the way a user does: it adds a profile with the "Add" form, records that the station uses it (the repository call of point 4), and submits the "Details" form. The forms go through the real security filter chain, controller, repository and database. Only the HTTP transport is mocked (Spring <code>MockMvc</code>).</p>
+<ul><li><code>internalFieldOfProfileInUseCanBeChanged</code> (2 runs: <code>DESCRIPTION</code>, <code>ADDITIONAL_NOTE</code>). The form is submitted with only this one field changed. It asserts: no error page, a redirect to the overview <code>/manager/chargingProfiles</code>, the new text is stored, and nothing else in the profile or its schedule periods changed.</li><li><strong>Control 1:</strong> <code>controlInternalFieldOfUnusedProfileCanBeChanged</code> (2 runs). The same change on a profile that no station uses. It passes before and after the fix, so the set-up (sign-in, CSRF token, form fields, look-up in the database) works.</li><li><strong>Control 2:</strong> <code>controlOcppFieldOfProfileInUseIsStillRefused</code> (15 runs, one per kind of change: stack level, purpose, kind, recurrency, valid from, valid to, duration, start schedule, rate unit, minimum rate, period start, period limit, period phases, period added, period removed). The form changes a field that is sent to the station, and the description with it. It asserts that the update is refused with the known message and nothing is stored. It passes before and after the fix, so the fix does not open more than was asked for.</li></ul>
+<h2 id="before-the-fix">Before the fix</h2>
+<p>Command (in the container, see the summary, part 1): <code>./mvnw -B -Ptest,mariadb -Dtest=Issue964IT test</code></p>
+<p>Log: <code>logs/01-before-fix-Issue964IT.log</code>. Result: <strong>Tests run: 19, Failures: 2, Errors: 0, Skipped: 0</strong>, <code>BUILD FAILURE</code>.</p>
+<p>Key lines (<code>read</code>):</p>
+<pre><code>line 4258  org.opentest4j.AssertionFailedError: The &#x27;Charging Profile Details&#x27; form with only &#x27;DESCRIPTION&#x27; changed
+           was answered with the error page: Cannot modify this charging profile, since the following stations
+           are still using it: [charge_box_2aa6a783d47d]
+line 4263  Caused by: de.rwth.idsg.steve.SteveException: Cannot modify this charging profile, since the following
+           stations are still using it: [charge_box_2aa6a783d47d]
+line 4348  the same for &#x27;ADDITIONAL_NOTE&#x27;
+line 4444  Tests run: 19, Failures: 2, Errors: 0, Skipped: 0</code></pre>
+<p>The 17 control runs pass. The exception is the one from the report.</p>
+<h2 id="the-fix">The fix</h2>
+<p>One file, <code>src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java</code> (98 lines added, 8 removed). In words:</p>
+<ul><li><code>update</code> no longer refuses at once. If a station uses the profile, it compares the form with the stored profile in everything that is sent to a station (ten profile fields and the list of schedule periods). Dates are compared as points in time and decimals by value, so that <code>6</code> and <code>6.0</code> count as the same.</li><li>If that part is unchanged, only <code>description</code> and <code>note</code> are written. If it is changed, the update is refused with the same message as before.</li><li>If no station uses the profile, everything works as before. <code>delete</code> is unchanged.</li><li>The query "which stations use this profile" moved into a helper used by both checks.</li></ul>
+<p>Why not smaller: writing description and note and silently dropping the other fields of the form would be a few lines, but then a user who changes, say, the stack level of a profile in use would get no error and no change. The comparison is what keeps the existing protection.</p>
+<h2 id="after-the-fix">After the fix</h2>
+<div class="table-scroll"><table class="data"><thead><tr><th>Run</th><th>Log</th><th>Result</th></tr></thead><tbody><tr><td>New test only</td><td><code>logs/02-after-fix-Issue964IT.log</code></td><td>Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr><tr><td>Whole suite, step 1 (<code>clean package</code>)</td><td><code>logs/03-after-fix-clean-package.log</code></td><td>Tests run: 425, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr><tr><td>Whole suite, step 2 (<code>-Dtest=&#x27;*IT&#x27; test</code>)</td><td><code>logs/04-after-fix-IT.log</code></td><td>Tests run: 251, Failures: 0, Errors: 0, Skipped: 0, <code>BUILD SUCCESS</code></td></tr></tbody></table></div>
+<p>Baseline at the pinned commit (<code>logs/00-baseline-clean-package.log</code>, <code>logs/00-baseline-IT.log</code>): 425 and 232 tests, 0 failures, 0 errors, 0 skipped. 251 = 232 + the 19 new runs. No new failures.</p>
+<h2 id="how-sure-and-what-remains-unverified">How sure, and what remains unverified</h2>
+<ul><li>Sure: the behaviour exists at the pinned commit and the change removes it, while the 15 kinds of change to the OCPP part are still refused. All of it was run.</li><li><code>not verified</code> A real browser round trip of the Details page. The test sends the fields in the format the page uses (<code>yyyy-MM-dd HH:mm</code> from <code>DateTimeEditor.forMvc()</code>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/DateTimeEditor.java#L42-L45" title="src/main/java/de/rwth/idsg/steve/web/DateTimeEditor.java:42-45" rel="noopener">DateTimeEditor.java:42-45</a>; decimals with one fraction digit as in the database column). I did not load the rendered page and post it back.</li><li><code>inferred</code>, not run: a profile whose stored times have seconds (not possible through the web form, which works in minutes) would be seen as "changed" when the form is posted back, and the update would be refused as it is today. No worse than now, but not better.</li><li><code>not verified</code> Whether the maintainers want this solved in the repository (as here) or with a separate small form for the two fields. The report and the comments do not say.</li><li>The validation of the form itself is unchanged. For example a profile whose "Valid To" is in the past cannot be saved at all (<code>@Future</code> in <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/dto/ChargingProfileForm.java#L75-L76" title="src/main/java/de/rwth/idsg/steve/web/dto/ChargingProfileForm.java:75-76" rel="noopener">ChargingProfileForm.java:75-76</a>), also not its description. That is outside this report.</li></ul>
+<h2 id="files">Files</h2>
+<ul><li><code>test.patch</code>: <code>git diff</code> of the test against the pinned commit</li><li><code>fix.patch</code>: <code>git diff</code> of the fix against the pinned commit</li><li><code>logs/</code>: baseline, before fix, after fix</li></ul>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../../en/system-map/">System map</a></p><p><a href="../../../en/production-audit/">Production audit</a></p><p><a href="../../../en/demo/">Demonstration</a></p><p><a href="../../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

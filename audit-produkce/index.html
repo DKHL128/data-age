@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit produkce za pevnou cenu · Data-Age</title>
+<meta name="description" content="Citlivé údaje z produkčních logů nahradíme značkami, problémy roztřídíme podle příčiny, nejdůležitější chyby reprodukujeme testem a navrhneme opravu. Jen čtení, pevná cena.">
+<link rel="canonical" href="https://data-age.cz/audit-produkce/">
+<link rel="alternate" hreflang="cs" href="https://data-age.cz/audit-produkce/">
+<link rel="alternate" hreflang="en" href="https://data-age.cz/en/production-audit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Audit produkce za pevnou cenu · Data-Age">
+<meta property="og:description" content="Citlivé údaje z produkčních logů nahradíme značkami, problémy roztřídíme podle příčiny, nejdůležitější chyby reprodukujeme testem a navrhneme opravu. Jen čtení, pevná cena.">
+<meta property="og:url" content="https://data-age.cz/audit-produkce/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="cs_CZ">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Přeskočit na obsah</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Hlavní navigace"><a href="../mapa-systemu/">Mapa systému</a><a href="../audit-produkce/" aria-current="page">Audit produkce</a><a href="../ukazka/">Ukázka</a><a href="../#o-nas">O nás</a><a href="../#kontakt">Kontakt</a><a class="lang" lang="en" hreflang="en" href="../en/production-audit/">English</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb no-print"><a href="../">Úvod</a> / Audit produkce</p>
+<h1>Audit produkce</h1>
+<p class="lead">Za jeden až dva týdny zjistíme, které chyby se ve vaší produkci opakují, proč, a jak je opravit. Jen čteme: do produkce nic nezapisujeme.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=Audit%20produkce">Domluvit úvodní hovor</a></div>
+</div></div>
+
+<section><div class="wrap">
+<div class="cols">
+<div><h2>Kdy se hodí</h2><ul class="check"><li>V produkci se opakují chyby, které nikdo nemá čas dohledat.</li><li>Podpora řeší následky, příčiny zůstávají.</li><li>Logů je víc, než kdo stihne číst, a upozornění chodí tolik, že je lidé přestali sledovat.</li><li>Přebíráte systém a chcete vědět, v jakém je stavu.</li></ul></div>
+<div><h2>Co dostanete</h2><ol class="rules"><li><strong>Seznam případů.</strong> Problémy z logů seskupené podle příčiny, s četností a dopadem. U každého důkaz: maskovaný výřez logu a místo v kódu.</li><li><strong>Reprodukce.</strong> Nejdůležitější chyby reprodukované testem, který kvůli chybě selže. Víte tedy jistě, že chyba existuje a že jí rozumíme.</li><li><strong>Návrhy oprav.</strong> Jako návrhy změn (pull requesty) k posouzení vaším týmem. Sami nic neslučujeme.</li><li><strong>Zprávu o maskování dat.</strong> Co se v datech maskovalo, jakými pravidly a co model viděl.</li><li><strong>Doporučení.</strong> Co opravit hned, co hlídat a zda se vám vyplatí průběžné hlídání.</li></ol></div>
+</div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+<h2>Jak to probíhá</h2>
+<ol class="steps"><li><b>Před začátkem</b><span>Úvodní hovor, dohoda o mlčenlivosti, rozsah a pevná cena.</span></li><li><b>Příprava</b><span>Čtecí přístup k logům a kódu. Pravidla maskování navrhneme my, schvalujete je vy.</span></li><li><b>První týden</b><span>Sběr logů, maskování, třídění problémů podle příčiny. V polovině ukážeme první seznam.</span></li><li><b>Druhý týden</b><span>Reprodukce nejdůležitějších chyb, návrhy oprav a předání.</span></li></ol>
+</div></section>
+
+<section><div class="wrap">
+<div class="cols">
+<div><h2>Co potřebujeme od vás</h2><ul class="check"><li>Export logů služeb nebo čtecí přístup k nim. Volitelně logy databáze a požadavky z podpory.</li><li>Přístup ke zdrojovému kódu jen pro čtení.</li><li>Člověka, který schválí pravidla maskování a projde s námi nálezy, celkem asi na šest hodin.</li><li>Pro reprodukci chyb testovací prostředí, nebo možnost spouštět testy z vašeho repozitáře.</li></ul></div>
+<div><h2>Co se nestane</h2><ul class="check"><li>Do produkce nic nezapisujeme a nic v ní nespouštíme.</li><li>Surová produkční data jazykový model neuvidí. Dostane jen kopii s maskovanými údaji.</li><li>Opravy nenasazujeme. Rozhoduje váš tým.</li></ul></div>
+</div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+<h2>Cena</h2>
+<div class="price"><table><thead><tr><th>Rozsah</th><th>Trvání</th><th>Cena bez DPH</th></tr></thead><tbody><tr><td>Jedna služba, týden logů</td><td>1 týden</td><td class="num">75 000 Kč</td></tr><tr><td>Systém do 20 služeb, dva týdny logů</td><td>2 týdny</td><td class="num">190 000 Kč</td></tr><tr><td>Větší systém nebo další zdroje</td><td>podle rozsahu</td><td class="num">řekneme předem</td></tr></tbody></table>
+<p class="note">Cena je pevná. Navazující průběžné hlídání s opravami stojí od 120 000 Kč měsíčně podle velikosti systému.</p></div>
+</div></section>
+
+<section class="no-print"><div class="wrap">
+<h2>Časté otázky</h2>
+<details><summary>Jak zajistíte, že se osobní údaje nedostanou k AI?</summary><p>Logy nejdřív projdou skriptem, který osobní a obchodní údaje nahradí zástupnými značkami. Stejná hodnota dostane vždy stejnou značku, takže souvislosti zůstanou čitelné. Čitelná zůstane jen hodnota pole, které je na schváleném seznamu technických polí. Každou dávku skript po sobě zkontroluje, a když v ní najde zbytky, celou ji zadrží. Odborně jde o pseudonymizaci: převodní klíč se k jazykovému modelu nedostane. Skript běží ve vašem prostředí nebo na vyhrazeném počítači, pravidla schvalujete vy a jejich meze sepíšeme předem.</p></details><details><summary>Máme monitoring a upozornění. K čemu audit?</summary><p>Monitoring řekne, že se něco děje. Audit řekne proč: dojde od záznamu v logu přes místo v kódu k testu, který chybu ukáže, a k návrhu opravy.</p></details><details><summary>Kolik chyb najdete?</summary><p>To dopředu nevíme a neslibujeme. Slibujeme postup a důkazy: u každého případu uvidíte, z čeho jsme vyšli a jak jistí si jsme.</p></details><details><summary>Co když nenajdete nic důležitého?</summary><p>I to je výsledek. Dostanete doložený seznam toho, co v logách je, a potvrzení, že se nic vážného neopakuje.</p></details>
+</div></section>
+
+<section class="cta"><div class="wrap narrow">
+<h2>Chcete vidět postup na skutečném kódu?</h2>
+<p>Podívejte se na <a href="../ukazka/">ukázku na veřejných systémech</a>, nebo si domluvte půlhodinový úvodní hovor.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=Audit%20produkce">info@data-age.cz</a></div>
+</div></section>
+<div class="wrap"><p class="print-contact">Data-Age, s.r.o. · info@data-age.cz · data-age.cz · Slavíkova 1190/18, Praha 3 · IČO 14109913</p></div>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3</p>
+<p>IČO 14109913 · DIČ CZ14109913</p>
+<p>Zapsaná v obchodním rejstříku vedeném Městským soudem v Praze, oddíl C, vložka 360700</p></div>
+<div><h2>Kontakt</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>Odpovíme do dvou pracovních dnů.</p></div>
+<div><h2>Na webu</h2><p><a href="../mapa-systemu/">Mapa systému</a></p><p><a href="../audit-produkce/">Audit produkce</a></p><p><a href="../ukazka/">Ukázka</a></p><p><a href="../zaruka-elektromobilita/">Záruka Elektromobilita (povinná publicita)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

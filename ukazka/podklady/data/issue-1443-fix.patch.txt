@@ -1,0 +1,17 @@
+diff --git a/src/main/resources/db/migration/V1_1_7__charge_box_description_note_utf8mb4.sql b/src/main/resources/db/migration/V1_1_7__charge_box_description_note_utf8mb4.sql
+new file mode 100644
+index 00000000..5bf23acd
+--- /dev/null
++++ b/src/main/resources/db/migration/V1_1_7__charge_box_description_note_utf8mb4.sql
+@@ -0,0 +1,11 @@
++-- Issue #1443: the two free-text fields of the charge point forms (Description, Additional Note)
++-- are stored in charge_box.description and charge_box.note. The table is utf8mb3, which cannot
++-- hold characters above U+FFFF (4-byte UTF-8 sequences, e.g. emoji), so saving the form failed
++-- with "Incorrect string value" and the user got the error page.
++--
++-- Only these two columns are converted, not the table and not the database: they are not part
++-- of any key or index, and the only comparison on them is the LIKE filter of the overview page.
++-- The column ocpp_configuration of the same table is utf8mb4 already.
++ALTER TABLE charge_box
++    MODIFY COLUMN description MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
++    MODIFY COLUMN note MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL;

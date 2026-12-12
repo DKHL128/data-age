@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space · Data-Age</title>
+<meta name="description" content="Working document of the public demonstration: Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space.">
+<link rel="canonical" href="https://data-age.cz/ukazka/podklady/steve-repro-837/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space · Data-Age">
+<meta property="og:description" content="Working document of the public demonstration: Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space.">
+<meta property="og:url" content="https://data-age.cz/ukazka/podklady/steve-repro-837/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../../en/system-map/">System map</a><a href="../../../en/production-audit/">Production audit</a><a href="../../../en/demo/" aria-current="page">Demonstration</a><a href="../../../en/#about">About</a><a href="../../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../../ukazka/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb"><a href="../../../en/">Home</a> / <a href="../../../en/demo/">Demonstration</a> / Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space</p>
+<h1>Issue 837: org.jooq.exception.DataAccessException when adding a Unknown Charge Point with ChargeBox ID starting by a space</h1>
+<p class="note">Code references point to the public repository at commit <a href="https://github.com/steve-community/steve/tree/4dd9559969f1fb9f7762c373e3511c41cac9c9ec" rel="noopener"><code>4dd9559969</code></a>. This page is a working document of the demonstration, published as it was written.</p>
+<p class="note">Files: <a href="../data/issue-837-test.patch.txt">the test as a patch</a>. Patches apply to the pinned commit; they carry the project's licence (GPL-3.0). The logs named below are not published here. <a href="../steve-reproductions/">Back to the summary of all reports.</a></p>
+</div></div>
+<section class="doc"><div class="wrap">
+<nav class="toc" aria-label="Contents"><ol><li><a href="#what-the-report-says">What the report says</a></li><li><a href="#what-the-discussion-says-5-comments-2022-06-08-to-2022-06-17">What the discussion says (5 comments, 2022-06-08 to 2022-06-17)</a></li><li><a href="#what-happens-at-the-pinned-commit">What happens at the pinned commit</a></li><li><a href="#when-it-was-fixed">When it was fixed</a></li><li><a href="#the-test">The test</a></li><li><a href="#result-at-the-pinned-commit">Result at the pinned commit</a></li><li><a href="#why-there-is-no-fix">Why there is no fix</a></li><li><a href="#how-sure-and-what-remains-unverified">How sure, and what remains unverified</a></li><li><a href="#files">Files</a></li></ol></nav>
+<ul><li>Report: <a href="https://github.com/steve-community/steve/issues/837" rel="noopener">https://github.com/steve-community/steve/issues/837</a> (open, created 2022-06-08, 5 comments)</li><li>Sister report: <a href="https://github.com/steve-community/steve/issues/836" rel="noopener">https://github.com/steve-community/steve/issues/836</a> (same cause, see <code>../836/README.md</code>)</li><li>Pinned commit: <code>4dd9559969f1fb9f7762c373e3511c41cac9c9ec</code> (<code>steve-3.15.0-24-g4dd95599</code>)</li><li>Outcome: <strong>already fixed, still open</strong>. Step two of the report can no longer be done. A station that connects as <code>%20TEST</code> is turned away with HTTP 400 and never appears under "Unknown Charge Points", so there is no entry to "Add". There is a test that shows this, and no fix, because there is nothing left to fix for this report.</li></ul>
+<p>Every statement below is marked <code>read</code> (seen in the code or in a log of my own run), <code>inferred</code> (concluded from what was read) or <code>not verified</code>. Paths are relative to the repository root and valid at the pinned commit, unless a tag is named.</p>
+<h2 id="what-the-report-says">What the report says</h2>
+<p>Three steps in SteVe 3.4.9: (1) a charge point <code>TEST</code> is registered; (2) a station connects as <code>%20TEST</code>, with a space in front, and is listed under "Unknown Charge Points"; (3) pressing "Add" on this entry ends in an error page with <code>org.jooq.exception.DataAccessException</code>. Expected: "The unknown charge point is added."</p>
+<h2 id="what-the-discussion-says-5-comments-2022-06-08-to-2022-06-17">What the discussion says (5 comments, 2022-06-08 to 2022-06-17)</h2>
+<ul><li>The maintainer: the web layer puts every text through <code>StringTrimmerEditor</code>, which removes spaces at the ends, "in order to sanitize and clean the input". So "Add" tries to add <code>TEST</code>, which exists already. He asks for a suggestion.</li><li>A contributor (the reporter): either a space is a good first or last character and must then work in the whole application, or it is not, and then such a station "should not be shown as an Unknown Charge Point (maybe HTTP 400 on the websocket connection)".</li><li>No decision is written in the issue.</li></ul>
+<h2 id="what-happens-at-the-pinned-commit">What happens at the pinned commit</h2>
+<ol><li><code>read</code> The handshake checks the ID before anything else and answers HTTP 400 when the check fails: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java#L74-L82" title="src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java:74-82" rel="noopener">OcppWebSocketHandshakeHandler.java:74-82</a>.</li><li><code>read</code> The check refuses an ID with whitespace at its ends: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/validation/ChargeBoxIdValidator.java#L68-L79" title="src/main/java/de/rwth/idsg/steve/web/validation/ChargeBoxIdValidator.java:68-79" rel="noopener">ChargeBoxIdValidator.java:68-79</a> (strip check <code>:73-76</code>).</li><li><code>read</code> The list of unknown charge points is filled in one place only (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/service/ChargePointService.java#L270" title="src/main/java/de/rwth/idsg/steve/service/ChargePointService.java:270" rel="noopener">ChargePointService.java:270</a>), which the handshake reaches only after the check (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java#L85" title="src/main/java/de/rwth/idsg/steve/ocpp/ws/OcppWebSocketHandshakeHandler.java:85" rel="noopener">OcppWebSocketHandshakeHandler.java:85</a>).</li><li><code>inferred</code> So step two of the report ends with HTTP 400. There is no entry <code> TEST</code>, no "Add" button for it, and no second insert of <code>TEST</code>.</li><li><code>read</code> What "Add" does is unchanged: it adds the ID it receives and removes this ID from the list (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/controller/ChargePointsController.java#L165-L169" title="src/main/java/de/rwth/idsg/steve/web/controller/ChargePointsController.java:165-169" rel="noopener">ChargePointsController.java:165-169</a> and <code>:214-217</code>; the insert is <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/repository/impl/ChargePointRepositoryImpl.java#L358-L366" title="src/main/java/de/rwth/idsg/steve/repository/impl/ChargePointRepositoryImpl.java:358-366" rel="noopener">ChargePointRepositoryImpl.java:358-366</a>). The trimming is unchanged too (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/web/GlobalControllerAdvice.java#L53" title="src/main/java/de/rwth/idsg/steve/web/GlobalControllerAdvice.java:53" rel="noopener">GlobalControllerAdvice.java:53</a>). Both no longer meet an ID with whitespace at its ends.</li></ol>
+<p>This is the second option of the contributor, word for word: HTTP 400 on the WebSocket connection.</p>
+<h2 id="when-it-was-fixed">When it was fixed</h2>
+<p><code>read</code> (git history of the working copy). Details are in <code>../836/README.md</code>.</p>
+<ul><li>Commits <code>e9ab4ac9</code> (2024-08-01) and <code>49752a8a</code> (2024-08-03), for issue 1526 "Validate chargeBoxId for WS connections", merged with pull request 1527 on 2024-08-04.</li><li>First release with the check: <code>steve-3.7.1</code> (2024-08-06, as a backport). On the main line the first tag that contains the commits is <code>steve-3.8.0</code>.</li><li>Nobody closed 837 after that.</li></ul>
+<h2 id="the-test">The test</h2>
+<p><code>src/test/java/de/rwth/idsg/steve/issues/Issue836IT.java</code> (new file, 443 lines, one class for 836 and 837). Every test in it <strong>passes</strong> at the pinned commit. It is evidence that the reported steps cannot be done, not a reproduction.</p>
+<p>The tests that belong to this report:</p>
+<ul><li><code>registeredIdWithSurroundingWhitespaceIsRefusedAndNotListedAsUnknown</code> (5 runs: leading space, trailing space, both, leading tab, trailing tab). Steps one and two of the report: a charge point is registered, then a station connects with the same ID and whitespace around it. Asserts that the handshake is refused with HTTP 400, that the page "Charge Points" gets no entry for this ID in its list of unknown charge points, and that the registered charge point is still there once.</li><li><strong>Control:</strong> <code>controlUnknownIdWithoutSurroundingWhitespaceIsListedAndCanBeAdded</code>. The same steps with an ID that has no whitespace around it and is not registered. It is refused with HTTP 404, it is listed, "Add" registers it and removes the entry, and the station can then connect. So the set-up (connecting, reading the list, pressing "Add") works.</li></ul>
+<p>The other tests of the class are described in <code>../836/README.md</code>.</p>
+<h2 id="result-at-the-pinned-commit">Result at the pinned commit</h2>
+<p>Command (in the container, see the summary, part 1): <code>./mvnw -B -Ptest,mariadb -Dtest=Issue836IT test</code></p>
+<p>Log: <code>logs/01-at-pinned-commit-Issue836IT.log</code> (HEAD is the pinned commit plus the test). Result: <strong>Tests run: 19, Failures: 0, Errors: 0, Skipped: 0</strong>, <code>BUILD SUCCESS</code>.</p>
+<p>Key lines for this report (<code>read</code>):</p>
+<pre><code>line 532  OcppWebSocketHandshakeHandler - ChargeBoxId &#x27; issue836_924a...&#x27; violates the configured pattern.
+line 533  Issue836IT - Handshake for &#x27;%20issue836_924a...&#x27; was refused with HTTP 400
+line 539  Issue836IT - Handshake for &#x27;issue836_dd3e...%20&#x27; was refused with HTTP 400
+line 491  Issue836IT - Handshake for &#x27;issue836_a760...&#x27; was refused with HTTP 404     (control, before &quot;Add&quot;)</code></pre>
+<h2 id="why-there-is-no-fix">Why there is no fix</h2>
+<p>The report describes steps that end at step two at the pinned commit. What remains is to close the report.</p>
+<p>A neighbouring list, "Unknown Tags" on the page "OCPP Tags", still shows the behaviour of 836 and 837 for ID tags. That is not this report. It is described as a side finding in <code>../836/README.md</code>.</p>
+<h2 id="how-sure-and-what-remains-unverified">How sure, and what remains unverified</h2>
+<ul><li>Sure: at the pinned commit the station of step two is refused with HTTP 400 and is not listed. Run, log in <code>logs/</code>.</li><li><code>not verified</code> The error in 3.4.9 itself (not built, not run). It rests on the report, its screenshot (not opened) and the maintainer's explanation.</li><li><code>not verified</code> Other databases than MariaDB 10.11.16. The check runs before any database access (<code>inferred</code>: the database does not matter here).</li><li>The test was run through the project's test client and MockMvc, not through a browser.</li></ul>
+<h2 id="files">Files</h2>
+<ul><li><code>test.patch</code>: <code>git diff</code> of the test against the pinned commit (the same file as in <code>../836/</code>)</li><li>no <code>fix.patch</code> (see above)</li><li><code>logs/</code>: baseline (two files), run of the test at the pinned commit</li></ul>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../../en/system-map/">System map</a></p><p><a href="../../../en/production-audit/">Production audit</a></p><p><a href="../../../en/demo/">Demonstration</a></p><p><a href="../../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

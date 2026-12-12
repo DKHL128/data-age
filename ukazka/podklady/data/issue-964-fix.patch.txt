@@ -1,0 +1,149 @@
+diff --git a/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java b/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java
+index d286065a..2ac5da85 100644
+--- a/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java
++++ b/src/main/java/de/rwth/idsg/steve/repository/impl/ChargingProfileRepositoryImpl.java
+@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
+ import ocpp.cp._2015._10.ChargingProfilePurposeType;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
++import org.joda.time.DateTime;
+ import org.jooq.Condition;
+ import org.jooq.DSLContext;
+ import org.jooq.Record1;
+@@ -42,8 +43,10 @@ import org.jooq.impl.DSL;
+ import org.springframework.stereotype.Repository;
+ import org.springframework.util.CollectionUtils;
+ 
++import java.math.BigDecimal;
+ import java.util.Comparator;
+ import java.util.List;
++import java.util.Objects;
+ import java.util.stream.Collectors;
+ 
+ import static de.rwth.idsg.steve.utils.CustomDSL.includes;
+@@ -62,6 +65,9 @@ import static jooq.steve.db.tables.ChargeBox.CHARGE_BOX;
+ @RequiredArgsConstructor
+ public class ChargingProfileRepositoryImpl implements ChargingProfileRepository {
+ 
++    private static final String PROFILE_IN_USE =
++        "Cannot modify this charging profile, since the following stations are still using it: %s";
++
+     private final DSLContext ctx;
+ 
+     // -------------------------------------------------------------------------
+@@ -307,7 +313,22 @@ public class ChargingProfileRepositoryImpl implements ChargingProfileRepository
+ 
+     @Override
+     public void update(ChargingProfileForm form) {
+-        checkProfileUsage(form.getChargingProfilePk());
++        List<String> stations = getStationsUsing(form.getChargingProfilePk());
++        if (!stations.isEmpty()) {
++            // https://github.com/steve-community/steve/issues/964
++            // The stations hold their own copy of the OCPP part of this profile, so it must not change here.
++            // Description and note are SteVe-internal and never sent to a station: they can always change.
++            if (isOcppPartChanged(form)) {
++                throw new SteveException(PROFILE_IN_USE, stations);
++            }
++
++            ctx.update(CHARGING_PROFILE)
++               .set(CHARGING_PROFILE.DESCRIPTION, form.getDescription())
++               .set(CHARGING_PROFILE.NOTE, form.getNote())
++               .where(CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(form.getChargingProfilePk()))
++               .execute();
++            return;
++        }
+ 
+         ctx.transaction(configuration -> {
+             DSLContext ctx = DSL.using(configuration);
+@@ -363,15 +384,84 @@ public class ChargingProfileRepositoryImpl implements ChargingProfileRepository
+     }
+ 
+     private void checkProfileUsage(int chargingProfilePk) {
+-        List<String> r = ctx.select(EVSE.CHARGE_BOX_ID)
+-                            .from(CONNECTOR_CHARGING_PROFILE)
+-                            .join(EVSE)
+-                            .on(EVSE.EVSE_PK.eq(CONNECTOR_CHARGING_PROFILE.EVSE_PK))
+-                            .where(CONNECTOR_CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(chargingProfilePk))
+-                            .fetch(EVSE.CHARGE_BOX_ID);
++        List<String> r = getStationsUsing(chargingProfilePk);
+         if (!r.isEmpty()) {
+-            throw new SteveException("Cannot modify this charging profile, since the following stations are still using it: %s", r);
++            throw new SteveException(PROFILE_IN_USE, r);
++        }
++    }
++
++    private List<String> getStationsUsing(int chargingProfilePk) {
++        return ctx.select(EVSE.CHARGE_BOX_ID)
++                  .from(CONNECTOR_CHARGING_PROFILE)
++                  .join(EVSE)
++                  .on(EVSE.EVSE_PK.eq(CONNECTOR_CHARGING_PROFILE.EVSE_PK))
++                  .where(CONNECTOR_CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(chargingProfilePk))
++                  .fetch(EVSE.CHARGE_BOX_ID);
++    }
++
++    /**
++     * Compares the form with the stored profile in everything that is sent to a station within
++     * an OCPP charging profile, i.e. in everything except description and note.
++     */
++    private boolean isOcppPartChanged(ChargingProfileForm form) {
++        ChargingProfile.Details stored = getDetails(form.getChargingProfilePk());
++        ChargingProfileRecord p = stored.getProfile();
++
++        boolean sameProfile = Objects.equals(p.getStackLevel(), form.getStackLevel())
++            && Objects.equals(p.getChargingProfilePurpose(), form.getChargingProfilePurpose().value())
++            && Objects.equals(p.getChargingProfileKind(), form.getChargingProfileKind().value())
++            && Objects.equals(p.getRecurrencyKind(),
++                              form.getRecurrencyKind() == null ? null : form.getRecurrencyKind().value())
++            && isSameInstant(p.getValidFrom(), form.getValidFrom())
++            && isSameInstant(p.getValidTo(), form.getValidTo())
++            && Objects.equals(p.getDurationInSeconds(), form.getDurationInSeconds())
++            && isSameInstant(p.getStartSchedule(), form.getStartSchedule())
++            && Objects.equals(p.getChargingRateUnit(), form.getChargingRateUnit().value())
++            && isSameNumber(p.getMinChargingRate(), form.getMinChargingRate());
++
++        if (!sameProfile) {
++            return true;
+         }
++
++        List<ChargingSchedulePeriodRecord> storedPeriods =
++            stored.getPeriods()
++                  .stream()
++                  .sorted(Comparator.comparing(ChargingSchedulePeriodRecord::getStartPeriodInSeconds))
++                  .toList();
++
++        List<ChargingProfileForm.SchedulePeriod> formPeriods =
++            CollectionUtils.isEmpty(form.getSchedulePeriods()) ? List.of() : form.getSchedulePeriods()
++                  .stream()
++                  .filter(k -> k != null && k.isNonEmpty())
++                  .sorted(Comparator.comparing(ChargingProfileForm.SchedulePeriod::getStartPeriodInSeconds,
++                                               Comparator.nullsFirst(Comparator.naturalOrder())))
++                  .toList();
++
++        if (storedPeriods.size() != formPeriods.size()) {
++            return true;
++        }
++
++        for (int i = 0; i < storedPeriods.size(); i++) {
++            ChargingSchedulePeriodRecord s = storedPeriods.get(i);
++            ChargingProfileForm.SchedulePeriod f = formPeriods.get(i);
++
++            boolean samePeriod = Objects.equals(s.getStartPeriodInSeconds(), f.getStartPeriodInSeconds())
++                && isSameNumber(s.getPowerLimit(), f.getPowerLimit())
++                && Objects.equals(s.getNumberPhases(), f.getNumberPhases());
++
++            if (!samePeriod) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static boolean isSameInstant(DateTime a, DateTime b) {
++        return (a == null || b == null) ? (a == b) : a.isEqual(b);
++    }
++
++    private static boolean isSameNumber(BigDecimal a, BigDecimal b) {
++        return (a == null || b == null) ? (a == b) : (a.compareTo(b) == 0);
+     }
+ 
+     private static void insertPeriods(DSLContext ctx, ChargingProfileForm form) {

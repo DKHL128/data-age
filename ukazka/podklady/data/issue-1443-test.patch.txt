@@ -1,0 +1,227 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue1443IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue1443IT.java
+new file mode 100644
+index 00000000..c5dadb18
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue1443IT.java
+@@ -0,0 +1,221 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import jooq.steve.db.tables.records.ChargeBoxRecord;
++import lombok.extern.slf4j.Slf4j;
++import org.jooq.DSLContext;
++import org.jooq.TableField;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.EnumSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++import org.springframework.util.LinkedMultiValueMap;
++import org.springframework.util.MultiValueMap;
++import org.springframework.web.context.WebApplicationContext;
++
++import java.util.UUID;
++
++import static jooq.steve.db.tables.ChargeBox.CHARGE_BOX;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++/**
++ * Issue 1443: the "Add Charge Point" form of the web interface (Data Management, Charge Points,
++ * Add New) answers with the error page when the Description holds an emoji, and the charge
++ * point is not added. The columns of {@code charge_box} behind the two free-text fields of the
++ * form's "Misc." section ({@code description} and {@code note}) are {@code utf8mb3}, which
++ * cannot hold a 4-byte UTF-8 sequence. The report names the Description field. The Additional
++ * Note field is next to it in the same section and fails the same way, so it is checked too.
++ *
++ * <p>The test submits the form the way a browser does: an authenticated POST with a CSRF token
++ * to {@code /manager/chargepoints/add/single}, through the real security filter chain,
++ * controller, service and repository. Only the HTTP transport is mocked.
++ *
++ * <p>The control tests submit the same form with 2- and 3-byte characters, which
++ * {@code utf8mb3} can hold. They pass with and without the fix, and show that the set-up
++ * (sign-in, CSRF token, form fields, redirect, look-up of the stored row) works.
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/1443">Issue 1443</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
++public class Issue1443IT {
++
++    /** U+1F600 (grinning face). Four bytes in UTF-8: F0 9F 98 80. */
++    private static final String FOUR_BYTE_CHARACTER = "\uD83D\uDE00";
++
++    /** U+00E9 (2 bytes), U+20AC (3 bytes), U+672C (3 bytes). All inside the Basic Multilingual Plane. */
++    private static final String UP_TO_THREE_BYTE_CHARACTERS = "\u00E9\u20AC\u672C";
++
++    private static final String ADD_SINGLE_PATH = "/manager/chargepoints/add/single";
++    private static final String OVERVIEW_PATH = "/manager/chargepoints";
++
++    /** The two free-text fields of the form's "Misc." section, and the column each one is stored in. */
++    private enum FreeTextField {
++        DESCRIPTION("description", CHARGE_BOX.DESCRIPTION),
++        ADDITIONAL_NOTE("note", CHARGE_BOX.NOTE);
++
++        private final String formParameter;
++        private final TableField<ChargeBoxRecord, String> column;
++
++        FreeTextField(String formParameter, TableField<ChargeBoxRecord, String> column) {
++            this.formParameter = formParameter;
++            this.column = column;
++        }
++    }
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private WebApplicationContext webApplicationContext;
++
++    private MockMvc mockMvc;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++
++        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
++            .apply(springSecurity())
++            .build();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    /**
++     * The reported behaviour. EXPECTED TO FAIL until #1443 is fixed: the form is answered with
++     * the error page, and the cause is
++     * {@code Incorrect string value: '\xF0\x9F\x98\x80...' for column ... charge_box}.
++     */
++    @ParameterizedTest
++    @EnumSource(FreeTextField.class)
++    public void formWithFourByteCharacterAddsTheChargePoint(FreeTextField field) throws Exception {
++        submitAddFormAndCheck(field, "Fast charger " + FOUR_BYTE_CHARACTER + " at the gate");
++    }
++
++    /** Control: the same form with characters that utf8mb3 can hold. */
++    @ParameterizedTest
++    @EnumSource(FreeTextField.class)
++    public void controlFormWithUpToThreeByteCharactersAddsTheChargePoint(FreeTextField field) throws Exception {
++        submitAddFormAndCheck(field, "Fast charger " + UP_TO_THREE_BYTE_CHARACTERS + " at the gate");
++    }
++
++    private void submitAddFormAndCheck(FreeTextField field, String text) throws Exception {
++        String chargeBoxId = "issue1443_" + UUID.randomUUID().toString().replace("-", "");
++
++        MultiValueMap<String, String> form = formAsTheBrowserSendsIt(chargeBoxId);
++        form.set(field.formParameter, text);
++
++        MvcResult result = mockMvc.perform(
++            post(ADD_SINGLE_PATH)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++                .with(csrf())
++                .params(form)
++        ).andReturn();
++
++        // GlobalControllerAdvice turns any exception of a controller into the error page (HTTP 200).
++        Exception answeredWithErrorPage = result.getResolvedException();
++        if (answeredWithErrorPage != null) {
++            Assertions.fail("The 'Add Charge Point' form with " + describe(text) + " in '" + field
++                + "' was answered with the error page: " + answeredWithErrorPage.getMessage()
++                + " Root cause: " + rootCause(answeredWithErrorPage).getMessage(), answeredWithErrorPage);
++        }
++
++        Assertions.assertEquals(302, result.getResponse().getStatus(),
++            "the form must be answered with a redirect (view: " + viewName(result) + ")");
++        Assertions.assertEquals(OVERVIEW_PATH, result.getResponse().getRedirectedUrl(),
++            "the redirect must lead to the charge point overview");
++
++        String stored = dslContext.select(field.column)
++            .from(CHARGE_BOX)
++            .where(CHARGE_BOX.CHARGE_BOX_ID.eq(chargeBoxId))
++            .fetchOne(field.column);
++
++        Assertions.assertEquals(text, stored,
++            "the text of '" + field + "' must be stored as it was entered (" + describe(text) + ")");
++    }
++
++    /**
++     * Every field of the form in {@code data-man/chargepointAdd.html} (with its fragments
++     * {@code 00-address.html} and {@code 00-cp-misc.html}), as a browser sends it when the user
++     * fills in the ChargeBox ID only: text inputs empty, selects on their first option.
++     */
++    private static MultiValueMap<String, String> formAsTheBrowserSendsIt(String chargeBoxId) {
++        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
++        form.set("chargeBoxId", chargeBoxId);
++        form.set("insertConnectorStatusAfterTransactionMsg", "true");
++        form.set("_insertConnectorStatusAfterTransactionMsg", "on");
++        form.set("registrationStatus", "ACCEPTED");
++        form.set("securityProfile", "Profile_0");
++        form.set("authPassword", "");
++        form.set("address.street", "");
++        form.set("address.houseNumber", "");
++        form.set("address.zipCode", "");
++        form.set("address.city", "");
++        form.set("address.country", "");
++        form.set("address.latitude", "");
++        form.set("address.longitude", "");
++        form.set("address.timeZone", "");
++        form.set("description", "");
++        form.set("adminAddress", "");
++        form.set("note", "");
++        form.set("add", "Add");
++        return form;
++    }
++
++    private static String viewName(MvcResult result) {
++        return result.getModelAndView() == null ? null : result.getModelAndView().getViewName();
++    }
++
++    private static Throwable rootCause(Throwable t) {
++        Throwable cause = t;
++        while (cause.getCause() != null && cause.getCause() != cause) {
++            cause = cause.getCause();
++        }
++        return cause;
++    }
++
++    /** Code points of the non-ASCII characters, so that the test output is readable anywhere. */
++    private static String describe(String text) {
++        StringBuilder sb = new StringBuilder("code points");
++        text.codePoints().filter(cp -> cp > 0x7F).forEach(cp -> sb.append(String.format(" U+%04X", cp)));
++        return sb.toString();
++    }
++}

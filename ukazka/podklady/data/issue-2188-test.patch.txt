@@ -1,0 +1,228 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue2188IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue2188IT.java
+new file mode 100644
+index 00000000..816f6411
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue2188IT.java
+@@ -0,0 +1,222 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.config.WebSocketConfiguration;
++import de.rwth.idsg.steve.ocpp.OcppVersion;
++import de.rwth.idsg.steve.utils.Helpers;
++import de.rwth.idsg.steve.utils.OcppJsonChargePoint;
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import jooq.steve.db.tables.records.ConnectorStatusRecord;
++import lombok.extern.slf4j.Slf4j;
++import ocpp.cs._2015._10.BootNotificationRequest;
++import ocpp.cs._2015._10.BootNotificationResponse;
++import ocpp.cs._2015._10.ChargePointErrorCode;
++import ocpp.cs._2015._10.ChargePointStatus;
++import ocpp.cs._2015._10.RegistrationStatus;
++import ocpp.cs._2015._10.StatusNotificationRequest;
++import ocpp.cs._2015._10.StatusNotificationResponse;
++import org.joda.time.DateTime;
++import org.jooq.DSLContext;
++import org.jooq.TableField;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.EnumSource;
++import org.opentest4j.AssertionFailedError;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.boot.web.server.autoconfigure.ServerProperties;
++import org.springframework.test.context.ActiveProfiles;
++
++import java.util.UUID;
++import java.util.function.BiConsumer;
++
++import static de.rwth.idsg.steve.utils.Helpers.getRandomString;
++import static jooq.steve.db.tables.ChargeBox.CHARGE_BOX;
++import static jooq.steve.db.tables.ConnectorStatus.CONNECTOR_STATUS;
++import static jooq.steve.db.tables.Evse.EVSE;
++
++/**
++ * Issue 2188: a {@code StatusNotification.req} whose {@code info}, {@code vendorId} or
++ * {@code vendorErrorCode} holds a character outside the Basic Multilingual Plane (any 4-byte
++ * UTF-8 sequence, e.g. an emoji) is answered with a {@code CALLERROR InternalError}, and the
++ * connector status is not stored. The columns of {@code connector_status} that take these
++ * three fields are {@code utf8mb3}, which cannot hold a 4-byte sequence.
++ *
++ * <p>OCPP 1.6 obliges the Central System to answer {@code StatusNotification.req} with
++ * {@code StatusNotification.conf}. The JSON schema of the request limits the length of these
++ * strings, not the characters in them. So the test is at the protocol level, over a real
++ * WebSocket connection: what the charge point sees is what the issue is about.
++ *
++ * <p>The control tests send the same message with 2- and 3-byte characters, which
++ * {@code utf8mb3} can hold. They pass with and without the fix, and show that the set-up
++ * (station, connection, boot, look-up of the stored row) works.
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/2188">Issue 2188</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
++public class Issue2188IT {
++
++    /** U+1F600 (grinning face). Four bytes in UTF-8: F0 9F 98 80. */
++    private static final String FOUR_BYTE_CHARACTER = "\uD83D\uDE00";
++
++    /** U+00E9 (2 bytes), U+20AC (3 bytes), U+672C (3 bytes). All inside the Basic Multilingual Plane. */
++    private static final String UP_TO_THREE_BYTE_CHARACTERS = "\u00E9\u20AC\u672C";
++
++    private static final int CONNECTOR_ID = 1;
++
++    /** The three free-text fields of StatusNotification.req, and the column each one is stored in. */
++    private enum FreeTextField {
++        INFO(StatusNotificationRequest::setInfo, CONNECTOR_STATUS.ERROR_INFO),
++        VENDOR_ID(StatusNotificationRequest::setVendorId, CONNECTOR_STATUS.VENDOR_ID),
++        VENDOR_ERROR_CODE(StatusNotificationRequest::setVendorErrorCode, CONNECTOR_STATUS.VENDOR_ERROR_CODE);
++
++        private final BiConsumer<StatusNotificationRequest, String> setter;
++        private final TableField<ConnectorStatusRecord, String> column;
++
++        FreeTextField(BiConsumer<StatusNotificationRequest, String> setter,
++                      TableField<ConnectorStatusRecord, String> column) {
++            this.setter = setter;
++            this.column = column;
++        }
++    }
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private ServerProperties serverProperties;
++
++    /** The port the server actually bound. See {@code Issue2107IT} for why not a fixed port. */
++    @LocalServerPort
++    private int port;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    /**
++     * The reported behaviour. EXPECTED TO FAIL until #2188 is fixed: the charge point receives a
++     * CALLERROR, and the server log of the run shows
++     * {@code Incorrect string value: '\xF0\x9F\x98\x80...' for column ... connector_status}.
++     */
++    @ParameterizedTest
++    @EnumSource(FreeTextField.class)
++    public void fourByteCharacterIsAnsweredWithConfAndStored(FreeTextField field) {
++        sendStatusNotificationAndCheck(field, "a" + FOUR_BYTE_CHARACTER + "b");
++    }
++
++    /** Control: the same exchange with characters that utf8mb3 can hold. */
++    @ParameterizedTest
++    @EnumSource(FreeTextField.class)
++    public void controlUpToThreeByteCharactersAreAnsweredWithConfAndStored(FreeTextField field) {
++        sendStatusNotificationAndCheck(field, "a" + UP_TO_THREE_BYTE_CHARACTERS + "b");
++    }
++
++    private void sendStatusNotificationAndCheck(FreeTextField field, String text) {
++        String chargeBoxId = registerStation();
++
++        StatusNotificationRequest request = new StatusNotificationRequest()
++            .withConnectorId(CONNECTOR_ID)
++            .withStatus(ChargePointStatus.FAULTED)
++            .withErrorCode(ChargePointErrorCode.OTHER_ERROR)
++            .withTimestamp(DateTime.now());
++        field.setter.accept(request, text);
++
++        OcppJsonChargePoint chargePoint = new OcppJsonChargePoint(OcppVersion.V_16, chargeBoxId, jsonPath()).start();
++        try {
++            BootNotificationResponse boot = chargePoint.send(
++                new BootNotificationRequest()
++                    .withChargePointVendor(getRandomString())
++                    .withChargePointModel(getRandomString()),
++                BootNotificationResponse.class
++            );
++            Assertions.assertEquals(RegistrationStatus.ACCEPTED, boot.getStatus(), "set-up: the station must boot");
++
++            try {
++                StatusNotificationResponse conf = chargePoint.send(request, StatusNotificationResponse.class);
++                Assertions.assertNotNull(conf);
++            } catch (AssertionFailedError e) {
++                // OcppJsonChargePoint refuses to hand back a response of the wrong message type:
++                // "Was expecting OcppJsonResult" means the server sent a CALLERROR. The cause of
++                // the CALLERROR itself is in the server log of this run.
++                Assertions.fail("StatusNotification.req with " + describe(text) + " in '" + field
++                    + "' was not answered with StatusNotification.conf (test client says: "
++                    + e.getMessage() + ")", e);
++            }
++        } finally {
++            chargePoint.close();
++        }
++
++        String stored = dslContext.select(field.column)
++            .from(CONNECTOR_STATUS)
++            .join(EVSE).on(EVSE.EVSE_PK.eq(CONNECTOR_STATUS.EVSE_PK))
++            .where(EVSE.CHARGE_BOX_ID.eq(chargeBoxId))
++            .and(EVSE.EVSE_ID.eq(CONNECTOR_ID))
++            .fetchOne(field.column);
++
++        Assertions.assertEquals(text, stored,
++            "the text of '" + field + "' must be stored as it was sent (" + describe(text) + ")");
++    }
++
++    /** Code points instead of the characters themselves, so that the test output is readable anywhere. */
++    private static String describe(String text) {
++        StringBuilder sb = new StringBuilder("code points");
++        text.codePoints().forEach(cp -> sb.append(String.format(" U+%04X", cp)));
++        return sb.toString();
++    }
++
++    /** A charge box with a row and nothing else: registered enough to be allowed to connect. */
++    private String registerStation() {
++        String chargeBoxId = "issue2188_" + UUID.randomUUID().toString().replace("-", "");
++        dslContext.insertInto(CHARGE_BOX)
++            .set(CHARGE_BOX.CHARGE_BOX_ID, chargeBoxId)
++            .execute();
++        return chargeBoxId;
++    }
++
++    /**
++     * Same shape as {@link Helpers#getJsonPath(ServerProperties)}, with the port the server
++     * bound rather than the one it was configured with (the latter is 0 under
++     * {@code RANDOM_PORT}).
++     */
++    private String jsonPath() {
++        return "ws:/"
++            + serverProperties.getAddress()
++            + ":"
++            + port
++            + serverProperties.getServlet().getContextPath()
++            + WebSocketConfiguration.PATH_INFIX;
++    }
++}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 1191: Websocket IdleTimeout always 45 seconds · Data-Age</title>
+<meta name="description" content="Working document of the public demonstration: Issue 1191: Websocket IdleTimeout always 45 seconds.">
+<link rel="canonical" href="https://data-age.cz/ukazka/podklady/steve-repro-1191/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Issue 1191: Websocket IdleTimeout always 45 seconds · Data-Age">
+<meta property="og:description" content="Working document of the public demonstration: Issue 1191: Websocket IdleTimeout always 45 seconds.">
+<meta property="og:url" content="https://data-age.cz/ukazka/podklady/steve-repro-1191/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../en/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Main navigation"><a href="../../../en/system-map/">System map</a><a href="../../../en/production-audit/">Production audit</a><a href="../../../en/demo/" aria-current="page">Demonstration</a><a href="../../../en/#about">About</a><a href="../../../en/#contact">Contact</a><a class="lang" lang="cs" hreflang="cs" href="../../../ukazka/">Česky</a></nav>
+</div></header>
+<main id="main">
+<div class="page-hero"><div class="wrap">
+<p class="crumb"><a href="../../../en/">Home</a> / <a href="../../../en/demo/">Demonstration</a> / Issue 1191: Websocket IdleTimeout always 45 seconds</p>
+<h1>Issue 1191: Websocket IdleTimeout always 45 seconds</h1>
+<p class="note">Code references point to the public repository at commit <a href="https://github.com/steve-community/steve/tree/4dd9559969f1fb9f7762c373e3511c41cac9c9ec" rel="noopener"><code>4dd9559969</code></a>. This page is a working document of the demonstration, published as it was written.</p>
+<p class="note">Files: <a href="../data/issue-1191-test.patch.txt">the test as a patch</a>. Patches apply to the pinned commit; they carry the project's licence (GPL-3.0). The logs named below are not published here. <a href="../steve-reproductions/">Back to the summary of all reports.</a></p>
+</div></div>
+<section class="doc"><div class="wrap">
+<nav class="toc" aria-label="Contents"><ol><li><a href="#what-the-report-says">What the report says</a></li><li><a href="#what-the-maintainer-answered-comment-of-2025-12-17">What the maintainer answered (comment of 2025-12-17)</a></li><li><a href="#what-i-read-in-the-code">What I read in the code</a></li><li><a href="#the-test">The test</a></li><li><a href="#result-at-the-pinned-commit">Result at the pinned commit</a></li><li><a href="#why-there-is-no-fix">Why there is no fix</a></li><li><a href="#how-sure-and-what-remains-unverified">How sure, and what remains unverified</a></li><li><a href="#files">Files</a></li></ol></nav>
+<ul><li>Report: <a href="https://github.com/steve-community/steve/issues/1191" rel="noopener">https://github.com/steve-community/steve/issues/1191</a> (open, created 2023-07-17, 2 comments, no label)</li><li>Pinned commit: <code>4dd9559969f1fb9f7762c373e3511c41cac9c9ec</code> (<code>steve-3.15.0-24-g4dd95599</code>)</li><li>Outcome: <strong>not reproduced</strong>. At the pinned commit the server keeps a WebSocket connection without any traffic open for 75 seconds (the report says it is lost after 45) and answers on it afterwards. I found no setting of 45 seconds in the code. There is a test that would fail if the server closed the connection, and no fix, because nothing wrong was seen.</li></ul>
+<p>Every statement below is marked <code>read</code> (seen in the code or in a log of my own run), <code>inferred</code> (concluded from what was read) or <code>not verified</code>. Paths are relative to the repository root and valid at the pinned commit, unless a tag is named.</p>
+<h2 id="what-the-report-says">What the report says</h2>
+<p>SteVe 3.6 runs in Docker with MariaDB. A charge box (OCPP 1.6 JSON) connects over WebSocket. After 45 seconds the server shows "Transport error java.nio.channels.ClosedChannelException: null". Expected: "Websocket keep connection in 2 hours." Actual: "Websocket keep connection in 45s". The report has no station model, no proxy details and no server log beyond that line. The first comment is a screenshot (not opened).</p>
+<h2 id="what-the-maintainer-answered-comment-of-2025-12-17">What the maintainer answered (comment of 2025-12-17)</h2>
+<p>The exception is explained in issue 1913. "In short: the client (station) decides to close the connection due to inactivity probably." SteVe pings every connection every 15 minutes, and the station should answer with a pong. He can imagine that this interval is too long for the station and says it can be reduced.</p>
+<p>Issue 1913 ("Transport error noise due to ClosedChannelExceptions", closed 2025-12-14; its text was read from the local cache of closed issues) shows the same exception with a stack trace that starts in Jetty's <code>onEof</code>, that is, when the other side ends the connection.</p>
+<h2 id="what-i-read-in-the-code">What I read in the code</h2>
+<ol><li><code>read</code> SteVe sets the idle timeout of its WebSocket sessions to 2 hours: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/config/WebSocketConfiguration.java#L56" title="src/main/java/de/rwth/idsg/steve/config/WebSocketConfiguration.java:56" rel="noopener">WebSocketConfiguration.java:56</a> and <code>:84-87</code>.</li><li><code>read</code> SteVe pings every open session at a fixed interval, 15 minutes by default: <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/config/SteveProperties.java#L74" title="src/main/java/de/rwth/idsg/steve/config/SteveProperties.java:74" rel="noopener">SteveProperties.java:74</a>, <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/resources/application.yml#L67-L71" title="src/main/resources/application.yml:67-71" rel="noopener">application.yml:67-71</a> (<code>steve.ocpp.ws-ping-interval</code>), <a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/ocpp/ws/SessionContextStoreImpl.java#L155-L163" title="src/main/java/de/rwth/idsg/steve/ocpp/ws/SessionContextStoreImpl.java:155-163" rel="noopener">SessionContextStoreImpl.java:155-163</a>. The comment in <code>application.yml</code> says why: connections that are idle are otherwise dropped "by the station, or by an intermediary such as a proxy, a load balancer or a NAT gateway".</li><li><code>read</code> The reported version had the same two values: at tag <code>steve-3.6.0</code>, <code>src/main/java/de/rwth/idsg/steve/config/WebSocketConfiguration.java:54-55</code> (ping 15 minutes, idle timeout 2 hours), applied at <code>src/main/java/de/rwth/idsg/steve/SteveAppContext.java:84</code> of that tag.</li><li><code>read</code> I found no value of 45 seconds: searched <code>src/main/java</code> and the property and YAML files for the number 45 at the pinned commit and at tag <code>steve-3.6.0</code>. No hit in either.</li><li><code>read</code> At the pinned commit <code>setIdleTimeout</code> is called in one place only (point 1).</li></ol>
+<h2 id="the-test">The test</h2>
+<p><code>src/test/java/de/rwth/idsg/steve/issues/Issue1191IT.java</code> (new file, 312 lines; the whole application on a random port).</p>
+<ul><li><code>connectionWithoutTrafficIsStillOpenAfterMoreThan45Seconds</code>. The registered station connects over OCPP 1.6 JSON and exchanges one Heartbeat. Then the test sends nothing for 75 seconds. The server sends nothing either, because its first ping is due after 15 minutes; the test checks that no ping arrived. The test asserts that the connection did not end in this time, and that a second Heartbeat is answered afterwards. This is what the report expects. It would fail if the server closed the connection, as the report says.</li><li><strong>Control:</strong> <code>controlStationNoticesWhenServerClosesTheConnection</code>. A second station connects and boots. Then its charge point is deleted with the "Delete" button of the web interface, which makes SteVe close its WebSocket sessions (<a class="cite" href="https://github.com/steve-community/steve/blob/4dd9559969f1fb9f7762c373e3511c41cac9c9ec/src/main/java/de/rwth/idsg/steve/service/ChargePointService.java#L172-L186" title="src/main/java/de/rwth/idsg/steve/service/ChargePointService.java:172-186" rel="noopener">ChargePointService.java:172-186</a>). The test asserts that the station sees the end of the connection within 10 seconds. So the set-up does notice when the server closes a connection.</li></ul>
+<p>The station in this test is the WebSocket client of the JDK, not the test client of the project. The JDK client has no idle timeout of its own and sends no pings by itself. So if the connection ended, the server ended it. The project's test client is a Jetty client created with default settings (<code>src/test/java/de/rwth/idsg/steve/utils/OcppJsonChargePoint.java</code>, <code>new WebSocketClient()</code>), which has an idle timeout of its own; <code>not verified</code> how long it is and what it would do here.</p>
+<h2 id="result-at-the-pinned-commit">Result at the pinned commit</h2>
+<p>Command (in the container, see the summary, part 1): <code>./mvnw -B -Ptest,mariadb -Dtest=Issue1191IT test</code></p>
+<p>Log: <code>logs/01-at-pinned-commit-Issue1191IT.log</code> (HEAD is the pinned commit plus the test). Result: <strong>Tests run: 2, Failures: 0, Errors: 0, Skipped: 0</strong>, <code>BUILD SUCCESS</code>.</p>
+<p>Key lines (<code>read</code>):</p>
+<pre><code>line 485  15:41:08  WebSocketLogger - [chargeBoxId=charge_box_2aa6a783d47d, ...] Connection is established
+line 490  15:42:23  Issue1191IT - The connection was still open after 75 seconds without traffic
+line 510  15:42:26  ChargePointService - Closing all WebSocket sessions of chargeBoxPk=3 and chargeBoxId=issue1191_3ab5...   (control)
+line 514  15:42:26  Issue1191IT - The station noticed the end of the connection: close frame from the server, status 1000, reason &#x27;&#x27;   (control)</code></pre>
+<p>The test was run twice (the first run before a cosmetic change of one line). Both runs passed.</p>
+<h2 id="why-there-is-no-fix">Why there is no fix</h2>
+<p>The behaviour of the report did not appear, and the code has no 45 second limit. The maintainer's explanation fits what was read: the line "Transport error ... ClosedChannelException" is what the server logs when the other side ends the connection, and something on the reporter's side (the station, or a proxy in front of the Docker container) ended it after 45 seconds. <code>inferred</code>, and it cannot be checked without the reporter's station and network.</p>
+<p>What an operator can do today is in the code already: lower <code>steve.ocpp.ws-ping-interval</code> so that SteVe pings more often than the station's or the proxy's limit (point 2). <code>not verified</code> that this would have helped the reporter.</p>
+<h2 id="how-sure-and-what-remains-unverified">How sure, and what remains unverified</h2>
+<ul><li>Sure: at the pinned commit, in this set-up (application and station in the same container, no proxy, MariaDB 10.11.16), an idle connection is not closed by the server within 75 seconds. Run; the log is in <code>logs/</code>.</li><li><code>not verified</code> The reported version 3.6 itself. It was not built or run. Only its two settings were read (point 3).</li><li><code>not verified</code> The reporter's set-up: SteVe's Docker image, Docker networking, a reverse proxy, and the real station. Any of them can end an idle connection, and none was tested.</li><li><code>not verified</code> Longer times. 75 seconds is not 2 hours. The test shows that there is no 45 second limit; it does not show that the connection lasts 2 hours.</li><li><code>not verified</code> TLS (<code>wss</code>) connections.</li></ul>
+<h2 id="files">Files</h2>
+<ul><li><code>test.patch</code>: <code>git diff</code> of the test against the pinned commit</li><li>no <code>fix.patch</code> (see above)</li><li><code>logs/</code>: baseline (two files), run of the test at the pinned commit</li></ul>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3, Czech Republic</p>
+<p>Company ID 14109913 · VAT ID CZ14109913</p>
+<p>Registered in the Commercial Register kept by the Municipal Court in Prague, Section C, Insert 360700</p></div>
+<div><h2>Contact</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>We reply within two working days.</p></div>
+<div><h2>On this site</h2><p><a href="../../../en/system-map/">System map</a></p><p><a href="../../../en/production-audit/">Production audit</a></p><p><a href="../../../en/demo/">Demonstration</a></p><p><a href="../../../zaruka-elektromobilita/">E-mobility guarantee (mandatory publicity, in Czech)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
+</body>
+</html>

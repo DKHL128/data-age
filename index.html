@@ -1,143 +1,98 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="cs">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Data-Age, s.r.o.</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 0;
-      background-color: #f4f4f4;
-      color: #333;
-    }
-    header {
-      background-color: #1a1a1a;
-      color: white;
-      padding: 20px;
-      text-align: center;
-    }
-    nav {
-      background-color: #333;
-      color: white;
-      display: flex;
-      justify-content: center;
-      gap: 20px;
-      padding: 10px 0;
-    }
-    nav a {
-      color: white;
-      text-decoration: none;
-      font-weight: bold;
-    }
-    section {
-      padding: 40px 20px;
-      max-width: 1000px;
-      margin: auto;
-    }
-    .services {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-      justify-content: space-around;
-    }
-    .service {
-      background: white;
-      padding: 20px;
-      border-radius: 8px;
-      flex: 1 1 250px;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-    }
-    .image-section img {
-      width: 100%;
-      height: auto;
-      border-radius: 8px;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-    }
-    footer {
-      background-color: #1a1a1a;
-      color: white;
-      text-align: center;
-      padding: 20px;
-      margin-top: 40px;
-    }
-    .lang-switch {
-      text-align: center;
-      margin-top: 10px;
-    }
-    .lang-switch a {
-      margin: 0 10px;
-      text-decoration: none;
-      color: #333;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data-Age: mapa systému a audit produkce za pevnou cenu</title>
+<meta name="description" content="Zmapujeme váš systém a najdeme příčiny chyb v produkci. S AI agenty, za pevnou cenu a s důkazem ke každému nálezu.">
+<link rel="canonical" href="https://data-age.cz/">
+<link rel="alternate" hreflang="cs" href="https://data-age.cz/">
+<link rel="alternate" hreflang="en" href="https://data-age.cz/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data-Age">
+<meta property="og:title" content="Data-Age: mapa systému a audit produkce za pevnou cenu">
+<meta property="og:description" content="Zmapujeme váš systém a najdeme příčiny chyb v produkci. S AI agenty, za pevnou cenu a s důkazem ke každému nálezu.">
+<meta property="og:url" content="https://data-age.cz/">
+<meta property="og:image" content="https://data-age.cz/assets/og.png">
+<meta property="og:locale" content="cs_CZ">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "Data-Age, s.r.o.", "url": "https://data-age.cz/", "email": "info@data-age.cz", "vatID": "CZ14109913", "foundingDate": "2022-01-03", "address": {"@type": "PostalAddress", "streetAddress": "Slavíkova 1190/18", "postalCode": "130 00", "addressLocality": "Praha 3", "addressCountry": "CZ"}}</script>
 </head>
 <body>
-  <header>
-    <h1>Data-Age, s.r.o.</h1>
-    <p>Your trusted partner in software, AI, and cloud solutions</p>
-    <div class="lang-switch">
-      <a href="#en" onclick="switchLang('en')">English</a> |
-      <a href="#cz" onclick="switchLang('cz')">Česky</a>
-    </div>
-  </header>
+<a class="skip" href="#main">Přeskočit na obsah</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b6e63"/><path fill="#fff" fill-rule="evenodd" d="M9 8h6a8 8 0 0 1 0 16H9zM12.5 11.5v9H15a4.5 4.5 0 0 0 0-9z"/></svg><span>Data-Age</span></a>
+<nav class="site-nav" aria-label="Hlavní navigace"><a href="mapa-systemu/">Mapa systému</a><a href="audit-produkce/">Audit produkce</a><a href="ukazka/">Ukázka</a><a href="./#o-nas">O nás</a><a href="./#kontakt">Kontakt</a><a class="lang" lang="en" hreflang="en" href="en/">English</a></nav>
+</div></header>
+<main id="main">
+<div class="hero"><div class="wrap">
+<h1>Zmapujeme váš systém a najdeme příčiny chyb v produkci</h1>
+<p class="lead">Pracujeme s AI agenty. Každý údaj ale ověřuje druhý, nezávislý průchod a každý krok schvaluje člověk. Dostanete pevnou cenu a ke každému nálezu důkaz, který si sami zkontrolujete v kódu.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=%C3%9Avodn%C3%AD%20hovor">Domluvit úvodní hovor</a><a class="btn ghost" href="ukazka/">Ukázka na veřejných systémech</a></div>
+<p class="for">Pro firmy, které provozují vlastní systém z více služeb: objednávky, fakturace, integrace na ERP, CRM a partnery. Nejvíc zkušeností máme z dopravy a mobility.</p>
+</div></div>
 
-  <nav>
-    <a href="#about">About / O nás</a>
-    <a href="#services">Services / Služby</a>
-    <a href="#ev">E-Mobility</a>
-    <a href="#contact">Contact / Kontakt</a>
-  </nav>
+<section id="sluzby"><div class="wrap">
+<p class="eyebrow">Pevný rozsah, pevná cena</p>
+<h2>Dvě služby, kterými se dá začít</h2>
+<p class="intro">Obě mají jasný výsledek, který vám zůstane, i když dál pokračovat nebudeme. Obě začínají jen čtením: do vašich systémů nic nezapisujeme.</p>
+<div class="cards">
+<article class="card"><h3>Mapa systému</h3><p>Přečteme váš systém a předáme mapu služeb, toků, dat a rozhraní. Každý údaj má odkaz na řádek kódu a prošel nezávislou kontrolou. K mapě dostanete nálezy seřazené podle dopadu.</p>
+<ul class="facts"><li><span>Trvání</span><span>1 až 3 týdny</span></li><li><span>Cena</span><span>od 65 000 Kč</span></li><li><span>Co potřebujeme</span><span>kód jen pro čtení</span></li></ul>
+<a class="more" href="mapa-systemu/">Co přesně dostanete →</a></article>
+<article class="card"><h3>Audit produkce</h3><p>Citlivé údaje z produkčních logů nahradíme značkami a problémy roztřídíme podle příčiny. Nejdůležitější chyby reprodukujeme testem a ke každé navrhneme opravu.</p>
+<ul class="facts"><li><span>Trvání</span><span>1 až 2 týdny</span></li><li><span>Cena</span><span>od 75 000 Kč</span></li><li><span>Co potřebujeme</span><span>logy a kód jen pro čtení</span></li></ul>
+<a class="more" href="audit-produkce/">Co přesně dostanete →</a></article>
+</div>
+</div></section>
 
-  <section id="about">
-    <h2><span class="en">About Us</span><span class="cz" style="display:none;">O nás</span></h2>
-    <p class="en">Data-Age, s.r.o. is a cutting-edge IT company delivering innovative technology solutions. We specialize in custom software development, artificial intelligence, and scalable cloud services for clients around the world.</p>
-    <p class="cz" style="display:none;">Data-Age, s.r.o. je moderní IT společnost poskytující inovativní technologická řešení. Specializujeme se na vývoj softwaru na míru, umělou inteligenci a škálovatelné cloudové služby pro klienty po celém světě.</p>
-  </section>
+<section class="alt" id="postup"><div class="wrap">
+<p class="eyebrow">Jak pracujeme</p>
+<h2>Pět pravidel, která platí u každé zakázky</h2>
+<ol class="rules"><li><strong>Začínáme jen čtením.</strong> Do vašich systémů nic nezapisujeme, dokud to výslovně neschválíte.</li><li><strong>Citlivé údaje maskujeme před modelem.</strong> Osobní a obchodní údaje v produkčních datech nahradí skript značkami dřív, než se k nim dostane AI. Pravidla maskování schvalujete vy.</li><li><strong>Každý údaj má důkaz a druhou kontrolu.</strong> U každého tvrzení je odkaz na místo v kódu nebo v logu. Před předáním ho ověří druhý, nezávislý průchod a výsledek té kontroly dostanete.</li><li><strong>Chybu nejdřív reprodukujeme.</strong> Napíšeme test, který kvůli chybě selže. Teprve potom navrhujeme opravu a test ukáže, že zabrala.</li><li><strong>O změně rozhoduje váš člověk.</strong> Oprava končí návrhem změny (pull requestem). Sami nic neslučujeme a nenasazujeme.</li></ol>
+</div></section>
 
-  <section id="services">
-    <h2><span class="en">Our Services</span><span class="cz" style="display:none;">Naše služby</span></h2>
-    <div class="services">
-      <div class="service">
-        <h3><span class="en">Software Development</span><span class="cz" style="display:none;">Vývoj softwaru</span></h3>
-        <p class="en">Custom-built software solutions tailored to your business needs.</p>
-        <p class="cz" style="display:none;">Softwarová řešení na míru přizpůsobená potřebám vašeho podnikání.</p>
-      </div>
-      <div class="service">
-        <h3><span class="en">AI Solutions</span><span class="cz" style="display:none;">AI řešení</span></h3>
-        <p class="en">Intelligent systems that help automate, analyze, and optimize processes.</p>
-        <p class="cz" style="display:none;">Inteligentní systémy pro automatizaci, analýzu a optimalizaci procesů.</p>
-      </div>
-      <div class="service">
-        <h3><span class="en">Cloud Services</span><span class="cz" style="display:none;">Cloudové služby</span></h3>
-        <p class="en">Secure, scalable, and cost-effective cloud infrastructure and management.</p>
-        <p class="cz" style="display:none;">Bezpečná, škálovatelná a nákladově efektivní cloudová infrastruktura a správa.</p>
-      </div>
-    </div>
-  </section>
+<section id="ukazka"><div class="wrap">
+<p class="eyebrow">Ukázka</p>
+<h2>Předvedli jsme to veřejně, na cizím kódu</h2>
+<p class="intro">Práce pro klienty je důvěrná. Stejný postup jsme proto předvedli na dvou systémech s veřejným kódem, se kterými nemáme nic společného: SteVe (správa dobíjecích stanic) a ThingsBoard (platforma pro internet věcí). Každé číslo si v tom kódu můžete ověřit.</p>
+<div class="stats"><div class="stat"><b>480</b><span>údajů o dvou systémech, každý s odkazem na řádky kódu</span></div><div class="stat"><b>403 ze 480</b><span>údajů potvrdila nezávislá kontrola beze změny</span></div><div class="stat"><b>3 z 5</b><span>příčin chyb určeno jen z hlášení a kódu před opravou</span></div><div class="stat"><b>5 z 8</b><span>otevřených hlášení reprodukováno testem, 4 s ověřenou opravou</span></div></div>
+<a class="btn ghost" href="ukazka/">Celá ukázka s čísly a postupem</a>
+</div></section>
 
-  <section id="ev" class="image-section">
-    <h2><span class="en">E-Mobility Guarantee</span><span class="cz" style="display:none;">Záruka Elektromobilita</span></h2>
-    <img src="pic10.png" alt="E-Mobility Support" />
-  </section>
+<section class="alt"><div class="wrap">
+<p class="eyebrow">Co může následovat</p>
+<h2>Když se vstupní služba osvědčí</h2>
+<div class="cards three"><article class="card plain"><h3>Hlídání produkce s opravami</h3><p>Průběžně sledujeme logy, nové problémy třídíme, reprodukujeme a předkládáme návrhy oprav. Platíte měsíčně za výsledek, ne za hodiny.</p></article><article class="card plain"><h3>Změny dovedené do kódu</h3><p>Od zadání přes analýzu a implementaci po otestovaný návrh změny, který schvaluje váš tým.</p></article><article class="card plain"><h3>Automatické testy rozhraní</h3><p>Soupis koncových bodů, ověřené testy ve vašem repozitáři a pokrytí změřené před a po.</p></article></div>
+</div></section>
 
-  <section id="contact">
-    <h2><span class="en">Contact Us</span><span class="cz" style="display:none;">Kontaktujte nás</span></h2>
-    <p>Email: info@data-age.cz</p>
-    <p><span class="en">Address: Slavíkova 1190/18, Prague 3, 130 00, Czech Republic</span><span class="cz" style="display:none;">Adresa: Slavíkova 1190/18, Praha 3, 130 00, Česká republika</span></p>
-    <p><span class="en">Company ID (IČO): 14109913<br>VAT ID (DIČ): CZ14109913</span><span class="cz" style="display:none;">IČO: 14109913<br>DIČ: CZ14109913</span></p>
-  </section>
+<section id="o-nas"><div class="wrap narrow">
+<p class="eyebrow">O nás</p>
+<h2>Data-Age, s.r.o.</h2>
+<p>Jsme pražská softwarová firma založená v roce 2022. Pracujeme na rozsáhlých systémech v dopravě a mobilitě.</p>
+<p>Pracujeme hlavně s Javou, Spring Bootem, Kafkou a PostgreSQL. AI agenty používáme denně ve vývoji i v provozu a víme, kde pomáhají a kde je potřeba je hlídat.</p>
+</div></section>
 
-  <footer>
-    <p>&copy; 2025 Data-Age, s.r.o. All rights reserved.</p>
-  </footer>
-
-  <script>
-    function switchLang(lang) {
-      document.querySelectorAll('.en').forEach(e => e.style.display = lang === 'en' ? 'inline' : 'none');
-      document.querySelectorAll('.cz').forEach(e => e.style.display = lang === 'cz' ? 'inline' : 'none');
-    }
-  </script>
+<section class="cta" id="kontakt"><div class="wrap narrow">
+<h2>Úvodní hovor trvá půl hodiny</h2>
+<p>Řeknete nám, jaký systém provozujete a co vás trápí. My řekneme, co bychom udělali, za kolik a co k tomu potřebujeme. Nic tím neslibujete.</p>
+<div class="actions"><a class="btn primary" href="mailto:info@data-age.cz?subject=%C3%9Avodn%C3%AD%20hovor">info@data-age.cz</a></div>
+</div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div><h2>Data-Age, s.r.o.</h2>
+<p>Slavíkova 1190/18, 130 00 Praha 3</p>
+<p>IČO 14109913 · DIČ CZ14109913</p>
+<p>Zapsaná v obchodním rejstříku vedeném Městským soudem v Praze, oddíl C, vložka 360700</p></div>
+<div><h2>Kontakt</h2>
+<p><a href="mailto:info@data-age.cz">info@data-age.cz</a></p>
+<p>Odpovíme do dvou pracovních dnů.</p></div>
+<div><h2>Na webu</h2><p><a href="mapa-systemu/">Mapa systému</a></p><p><a href="audit-produkce/">Audit produkce</a></p><p><a href="ukazka/">Ukázka</a></p><p><a href="zaruka-elektromobilita/">Záruka Elektromobilita (povinná publicita)</a></p></div>
+</div>
+<p class="legal">© 2026 Data-Age, s.r.o.</p>
+</div></footer>
 </body>
 </html>

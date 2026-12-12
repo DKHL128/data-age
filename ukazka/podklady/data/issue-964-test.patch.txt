@@ -1,0 +1,384 @@
+diff --git a/src/test/java/de/rwth/idsg/steve/issues/Issue964IT.java b/src/test/java/de/rwth/idsg/steve/issues/Issue964IT.java
+new file mode 100644
+index 00000000..e6244a58
+--- /dev/null
++++ b/src/test/java/de/rwth/idsg/steve/issues/Issue964IT.java
+@@ -0,0 +1,378 @@
++/*
++ * SteVe - SteckdosenVerwaltung - https://github.com/steve-community/steve
++ * Copyright (C) 2013-2026 SteVe Community Team
++ * All Rights Reserved.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++package de.rwth.idsg.steve.issues;
++
++import de.rwth.idsg.steve.repository.ChargingProfileRepository;
++import de.rwth.idsg.steve.utils.__DatabasePreparer__;
++import jooq.steve.db.tables.records.ChargingProfileRecord;
++import lombok.extern.slf4j.Slf4j;
++import org.jooq.DSLContext;
++import org.jooq.TableField;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.EnumSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++import org.springframework.util.LinkedMultiValueMap;
++import org.springframework.util.MultiValueMap;
++import org.springframework.web.context.WebApplicationContext;
++
++import java.util.function.Consumer;
++
++import static jooq.steve.db.Tables.CHARGING_PROFILE;
++import static jooq.steve.db.Tables.CHARGING_SCHEDULE_PERIOD;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++/**
++ * Issue 964: the "Charging Profile Details" form of the web interface refuses every update of a
++ * charging profile that a station is using, with "Cannot modify this charging profile, since the
++ * following stations are still using it". The refusal also hits Description and Additional Note.
++ * These two fields are SteVe-internal: they are not part of the OCPP charging profile and are
++ * never sent to a station, so changing them cannot make SteVe and the station disagree.
++ *
++ * <p>The test works the way a user does: it adds a profile with the "Add" form, records that a
++ * station uses it (what SteVe does itself when a station accepts SetChargingProfile, see
++ * {@code SetChargingProfileTaskFromDB}), and then submits the "Details" form with one of the two
++ * fields changed and everything else as it was. The forms go through the real security filter
++ * chain, controller and repository. Only the HTTP transport is mocked.
++ *
++ * <p>There are two kinds of control tests. They pass with and without the fix:
++ * <ul>
++ * <li>the same change on a profile that no station uses is accepted (the set-up works);</li>
++ * <li>a change of a field that IS sent to the station is still refused while the profile is in
++ * use (the protection that the restriction is there for stays).</li>
++ * </ul>
++ *
++ * @see <a href="https://github.com/steve-community/steve/issues/964">Issue 964</a>
++ */
++@Slf4j
++@ActiveProfiles(profiles = "test")
++@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
++public class Issue964IT {
++
++    private static final String ADD_PATH = "/manager/chargingProfiles/add";
++    private static final String UPDATE_PATH = "/manager/chargingProfiles/update";
++    private static final String OVERVIEW_PATH = "/manager/chargingProfiles";
++
++    private static final String REFUSAL = "Cannot modify this charging profile, since the following stations are still using it";
++
++    private static final String DESCRIPTION = "Depot night limit";
++    private static final String NOTE = "Agreed with the depot manager";
++
++    private static final int CONNECTOR_ID = 1;
++
++    /** The two SteVe-internal fields of the form, and the column each one is stored in. */
++    private enum InternalField {
++        DESCRIPTION("description", CHARGING_PROFILE.DESCRIPTION),
++        ADDITIONAL_NOTE("note", CHARGING_PROFILE.NOTE);
++
++        private final String formParameter;
++        private final TableField<ChargingProfileRecord, String> column;
++
++        InternalField(String formParameter, TableField<ChargingProfileRecord, String> column) {
++            this.formParameter = formParameter;
++            this.column = column;
++        }
++    }
++
++    /** Changes of fields that are part of the OCPP charging profile, i.e. are sent to the station. */
++    private enum OcppChange {
++        STACK_LEVEL(form -> form.set("stackLevel", "2")),
++        PURPOSE(form -> form.set("chargingProfilePurpose", "CHARGE_POINT_MAX_PROFILE")),
++        KIND_AND_RECURRENCY(form -> {
++            form.set("chargingProfileKind", "ABSOLUTE");
++            form.set("recurrencyKind", "");
++        }),
++        RECURRENCY_KIND(form -> form.set("recurrencyKind", "WEEKLY")),
++        VALID_FROM(form -> form.set("validFrom", "2035-01-01 00:01")),
++        VALID_TO(form -> form.set("validTo", "2036-06-01 00:00")),
++        DURATION(form -> form.set("durationInSeconds", "3600")),
++        START_SCHEDULE(form -> form.set("startSchedule", "2035-01-03 22:00")),
++        CHARGING_RATE_UNIT(form -> form.set("chargingRateUnit", "W")),
++        MIN_CHARGING_RATE(form -> form.set("minChargingRate", "6.5")),
++        PERIOD_START(form -> form.set("schedulePeriods[1].startPeriodInSeconds", "7200")),
++        PERIOD_POWER_LIMIT(form -> form.set("schedulePeriods[1].powerLimit", "10.6")),
++        PERIOD_NUMBER_PHASES(form -> form.set("schedulePeriods[1].numberPhases", "1")),
++        PERIOD_ADDED(form -> {
++            form.set("schedulePeriods[2].startPeriodInSeconds", "21600");
++            form.set("schedulePeriods[2].powerLimit", "8.0");
++            form.set("schedulePeriods[2].numberPhases", "");
++        }),
++        PERIOD_REMOVED(form -> {
++            form.remove("schedulePeriods[1].startPeriodInSeconds");
++            form.remove("schedulePeriods[1].powerLimit");
++            form.remove("schedulePeriods[1].numberPhases");
++        });
++
++        private final Consumer<MultiValueMap<String, String>> change;
++
++        OcppChange(Consumer<MultiValueMap<String, String>> change) {
++            this.change = change;
++        }
++    }
++
++    @Autowired
++    private DSLContext dslContext;
++
++    @Autowired
++    private WebApplicationContext webApplicationContext;
++
++    @Autowired
++    private ChargingProfileRepository chargingProfileRepository;
++
++    private MockMvc mockMvc;
++
++    private __DatabasePreparer__ databasePreparer;
++
++    @BeforeEach
++    public void setup() {
++        databasePreparer = new __DatabasePreparer__(dslContext);
++        databasePreparer.prepare();
++
++        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
++            .apply(springSecurity())
++            .build();
++    }
++
++    @AfterEach
++    public void teardown() {
++        databasePreparer.cleanUp();
++    }
++
++    /**
++     * The reported behaviour. EXPECTED TO FAIL until #964 is fixed: the form is answered with the
++     * error page "Cannot modify this charging profile, since the following stations are still
++     * using it", although only a SteVe-internal field was changed.
++     */
++    @ParameterizedTest
++    @EnumSource(InternalField.class)
++    public void internalFieldOfProfileInUseCanBeChanged(InternalField field) throws Exception {
++        int chargingProfilePk = addProfileWithTheAddForm();
++        recordThatTheStationUsesTheProfile(chargingProfilePk);
++
++        changeInternalFieldWithTheDetailsFormAndCheck(chargingProfilePk, field);
++    }
++
++    /** Control: the same change, on a profile that no station uses. */
++    @ParameterizedTest
++    @EnumSource(InternalField.class)
++    public void controlInternalFieldOfUnusedProfileCanBeChanged(InternalField field) throws Exception {
++        int chargingProfilePk = addProfileWithTheAddForm();
++
++        changeInternalFieldWithTheDetailsFormAndCheck(chargingProfilePk, field);
++    }
++
++    /**
++     * Control: what the restriction is there for. A field that is sent to the station must not
++     * change while a station uses the profile, also when the description changes in the same form.
++     */
++    @ParameterizedTest
++    @EnumSource(OcppChange.class)
++    public void controlOcppFieldOfProfileInUseIsStillRefused(OcppChange ocppChange) throws Exception {
++        int chargingProfilePk = addProfileWithTheAddForm();
++        recordThatTheStationUsesTheProfile(chargingProfilePk);
++        String profileBefore = storedProfile(chargingProfilePk);
++
++        MultiValueMap<String, String> form = detailsFormAsTheBrowserSendsIt(chargingProfilePk);
++        form.set("description", DESCRIPTION + ", changed");
++        ocppChange.change.accept(form);
++
++        MvcResult result = submit(UPDATE_PATH, form);
++
++        Exception refusal = result.getResolvedException();
++        Assertions.assertNotNull(refusal,
++            "a change of " + ocppChange + " on a profile in use must be refused (view: " + viewName(result) + ")");
++        Assertions.assertTrue(refusal.getMessage().startsWith(REFUSAL),
++            "the refusal must be the known one, but was: " + refusal.getMessage());
++        Assertions.assertEquals(profileBefore, storedProfile(chargingProfilePk),
++            "a refused update must not change anything");
++    }
++
++    private void changeInternalFieldWithTheDetailsFormAndCheck(int chargingProfilePk, InternalField field) throws Exception {
++        String profileBefore = storedProfile(chargingProfilePk);
++        String newText = field + " changed after the profile was set";
++
++        MultiValueMap<String, String> form = detailsFormAsTheBrowserSendsIt(chargingProfilePk);
++        form.set(field.formParameter, newText);
++
++        MvcResult result = submit(UPDATE_PATH, form);
++
++        // GlobalControllerAdvice turns any exception of a controller into the error page (HTTP 200).
++        Exception answeredWithErrorPage = result.getResolvedException();
++        if (answeredWithErrorPage != null) {
++            Assertions.fail("The 'Charging Profile Details' form with only '" + field
++                + "' changed was answered with the error page: " + answeredWithErrorPage.getMessage(),
++                answeredWithErrorPage);
++        }
++
++        Assertions.assertEquals(302, result.getResponse().getStatus(),
++            "the form must be answered with a redirect (view: " + viewName(result) + ")");
++        Assertions.assertEquals(OVERVIEW_PATH, result.getResponse().getRedirectedUrl(),
++            "the redirect must lead to the charging profile overview");
++
++        String stored = dslContext.select(field.column)
++            .from(CHARGING_PROFILE)
++            .where(CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(chargingProfilePk))
++            .fetchOne(field.column);
++        Assertions.assertEquals(newText, stored, "the new text of '" + field + "' must be stored");
++
++        // nothing else may have changed: put the old text back and compare the whole profile
++        dslContext.update(CHARGING_PROFILE)
++            .set(field.column, field == InternalField.DESCRIPTION ? DESCRIPTION : NOTE)
++            .where(CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(chargingProfilePk))
++            .execute();
++        Assertions.assertEquals(profileBefore, storedProfile(chargingProfilePk),
++            "the part of the profile that is sent to the station must stay as it was");
++    }
++
++    /** Adds a profile with two schedule periods, the way a user fills in the "Add" form. */
++    private int addProfileWithTheAddForm() throws Exception {
++        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
++        form.set("description", DESCRIPTION);
++        form.set("stackLevel", "1");
++        form.set("chargingProfilePurpose", "TX_DEFAULT_PROFILE");
++        form.set("chargingProfileKind", "RECURRING");
++        form.set("recurrencyKind", "DAILY");
++        form.set("validFrom", "2035-01-01 00:00");
++        form.set("validTo", "2036-01-01 00:00");
++        form.set("durationInSeconds", "28800");
++        form.set("startSchedule", "2035-01-02 22:00");
++        form.set("chargingRateUnit", "A");
++        form.set("minChargingRate", "6");
++        form.set("note", NOTE);
++        form.set("schedulePeriods[0].startPeriodInSeconds", "0");
++        form.set("schedulePeriods[0].powerLimit", "16");
++        form.set("schedulePeriods[0].numberPhases", "3");
++        form.set("schedulePeriods[1].startPeriodInSeconds", "14400");
++        form.set("schedulePeriods[1].powerLimit", "10.5");
++        form.set("schedulePeriods[1].numberPhases", "");
++        form.set("add", "Add");
++
++        MvcResult result = submit(ADD_PATH, form);
++
++        Assertions.assertNull(result.getResolvedException(), "set-up: the profile must be added");
++        Assertions.assertEquals(302, result.getResponse().getStatus(),
++            "set-up: the profile must be added (view: " + viewName(result) + ")");
++
++        Integer chargingProfilePk = dslContext.select(CHARGING_PROFILE.CHARGING_PROFILE_PK)
++            .from(CHARGING_PROFILE)
++            .where(CHARGING_PROFILE.DESCRIPTION.eq(DESCRIPTION))
++            .fetchOne(CHARGING_PROFILE.CHARGING_PROFILE_PK);
++        Assertions.assertNotNull(chargingProfilePk, "set-up: the added profile must be in the database");
++        Assertions.assertEquals(2, dslContext.fetchCount(CHARGING_SCHEDULE_PERIOD,
++            CHARGING_SCHEDULE_PERIOD.CHARGING_PROFILE_PK.eq(chargingProfilePk)), "set-up: two schedule periods");
++        return chargingProfilePk;
++    }
++
++    /**
++     * Every field of the form in {@code data-man/chargingProfileDetails.html} for the profile added
++     * above, as the page shows it and the browser sends it back: dates as {@code yyyy-MM-dd HH:mm}
++     * ({@code DateTimeEditor.forMvc()}), decimals with the one fraction digit of the database column.
++     */
++    private static MultiValueMap<String, String> detailsFormAsTheBrowserSendsIt(int chargingProfilePk) {
++        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
++        form.set("chargingProfilePk", String.valueOf(chargingProfilePk));
++        form.set("description", DESCRIPTION);
++        form.set("stackLevel", "1");
++        form.set("chargingProfilePurpose", "TX_DEFAULT_PROFILE");
++        form.set("chargingProfileKind", "RECURRING");
++        form.set("recurrencyKind", "DAILY");
++        form.set("validFrom", "2035-01-01 00:00");
++        form.set("validTo", "2036-01-01 00:00");
++        form.set("durationInSeconds", "28800");
++        form.set("startSchedule", "2035-01-02 22:00");
++        form.set("chargingRateUnit", "A");
++        form.set("minChargingRate", "6.0");
++        form.set("note", NOTE);
++        form.set("schedulePeriods[0].startPeriodInSeconds", "0");
++        form.set("schedulePeriods[0].powerLimit", "16.0");
++        form.set("schedulePeriods[0].numberPhases", "3");
++        form.set("schedulePeriods[1].startPeriodInSeconds", "14400");
++        form.set("schedulePeriods[1].powerLimit", "10.5");
++        form.set("schedulePeriods[1].numberPhases", "");
++        form.set("update", "Update");
++        return form;
++    }
++
++    /**
++     * What SteVe records when a station answers SetChargingProfile with Accepted
++     * ({@code SetChargingProfileTaskFromDB}). From then on the profile counts as "in use".
++     */
++    private void recordThatTheStationUsesTheProfile(int chargingProfilePk) {
++        chargingProfileRepository.setProfile(
++            chargingProfilePk, __DatabasePreparer__.getRegisteredChargeBoxId(), CONNECTOR_ID);
++    }
++
++    private MvcResult submit(String path, MultiValueMap<String, String> form) throws Exception {
++        return mockMvc.perform(
++            post(path)
++                .with(user("admin").authorities(new SimpleGrantedAuthority("ADMIN")))
++                .with(csrf())
++                .params(form)
++        ).andReturn();
++    }
++
++    /** The profile and its schedule periods as one text, without the audit timestamps. */
++    private String storedProfile(int chargingProfilePk) {
++        String profile = dslContext.select(
++                CHARGING_PROFILE.DESCRIPTION,
++                CHARGING_PROFILE.NOTE,
++                CHARGING_PROFILE.STACK_LEVEL,
++                CHARGING_PROFILE.CHARGING_PROFILE_PURPOSE,
++                CHARGING_PROFILE.CHARGING_PROFILE_KIND,
++                CHARGING_PROFILE.RECURRENCY_KIND,
++                CHARGING_PROFILE.VALID_FROM,
++                CHARGING_PROFILE.VALID_TO,
++                CHARGING_PROFILE.DURATION_IN_SECONDS,
++                CHARGING_PROFILE.START_SCHEDULE,
++                CHARGING_PROFILE.CHARGING_RATE_UNIT,
++                CHARGING_PROFILE.MIN_CHARGING_RATE)
++            .from(CHARGING_PROFILE)
++            .where(CHARGING_PROFILE.CHARGING_PROFILE_PK.eq(chargingProfilePk))
++            .fetch()
++            .formatCSV();
++
++        String periods = dslContext.select(
++                CHARGING_SCHEDULE_PERIOD.START_PERIOD_IN_SECONDS,
++                CHARGING_SCHEDULE_PERIOD.POWER_LIMIT,
++                CHARGING_SCHEDULE_PERIOD.NUMBER_PHASES)
++            .from(CHARGING_SCHEDULE_PERIOD)
++            .where(CHARGING_SCHEDULE_PERIOD.CHARGING_PROFILE_PK.eq(chargingProfilePk))
++            .orderBy(CHARGING_SCHEDULE_PERIOD.START_PERIOD_IN_SECONDS)
++            .fetch()
++            .formatCSV();
++
++        return profile + periods;
++    }
++
++    private static String viewName(MvcResult result) {
++        return result.getModelAndView() == null ? null : result.getModelAndView().getViewName();
++    }
++}
