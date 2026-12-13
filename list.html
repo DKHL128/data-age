@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sapa: velký nákup</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sapa nákup">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f7a4d'/%3E%3Cpath d='M18 33l10 10 18-22' fill='none' stroke='white' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f3ee;
+  --card: #ffffff;
+  --text: #1d1d1b;
+  --muted: #6b6a65;
+  --line: #e4e1d9;
+  --box: #b5b3ab;
+  --accent: #1f7a4d;
+  --danger: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131312;
+    --card: #1e1e1c;
+    --text: #ecebe6;
+    --muted: #9a9993;
+    --line: #2e2e2b;
+    --box: #6d6c66;
+    --accent: #2c8f5c;
+    --danger: #f2847c;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.wrap { max-width: 640px; margin: 0 auto; }
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+}
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+#reset {
+  display: none;
+  flex: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 14px;
+  min-height: 36px;
+}
+#reset.armed { color: var(--danger); border-color: var(--danger); }
+.progress { display: none; height: 6px; margin-top: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#bar { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .2s ease; }
+.status { display: none; margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.js #reset { display: inline-block; }
+.js .progress, .js .status { display: block; }
+main { padding: 4px max(12px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) max(12px, env(safe-area-inset-left)); }
+h2 {
+  margin: 22px 6px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sec {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 0 0 10px;
+  overflow: hidden;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  min-height: 52px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+details[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+.name { flex: 1; min-width: 0; }
+.note { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.count { flex: none; font-size: 14px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sec.done .count { color: var(--accent); font-weight: 600; }
+ul { list-style: none; margin: 0; padding: 0; }
+.sec li { border-top: 1px solid var(--line); }
+label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 16px;
+  min-height: 52px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border: 2px solid var(--box);
+  border-radius: 8px;
+  background: transparent center / 18px 18px no-repeat;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:focus-visible, summary:focus-visible, #reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.txt { flex: 1; min-width: 0; }
+.t { display: block; }
+input:checked + .txt { opacity: .55; }
+input:checked + .txt .t { text-decoration: line-through; }
+.tips { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px; }
+.tips li { padding: 10px 0; font-size: 16px; }
+.tips li + li { border-top: 1px solid var(--line); }
+.foot { margin: 18px 6px 0; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <h1>Sapa: velký nákup</h1>
+      <button id="reset" type="button">Odznačit vše</button>
+    </div>
+    <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </div>
+</header>
+<main class="wrap">
+<h2>Drogerie</h2>
+<details class="sec" open>
+<summary><span class="name">Praní</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="prací gel nebo prášek (velké balení, zvlášť na barevné a bílé)"><span class="txt"><span class="t">prací gel nebo prášek<span class="note">velké balení, zvlášť na barevné a bílé</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="aviváž"><span class="txt"><span class="t">aviváž</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="odstraňovač skvrn"><span class="txt"><span class="t">odstraňovač skvrn</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="čistič pračky"><span class="txt"><span class="t">čistič pračky</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Myčka a nádobí</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="tablety do myčky"><span class="txt"><span class="t">tablety do myčky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sůl a leštidlo do myčky"><span class="txt"><span class="t">sůl a leštidlo do myčky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="čistič myčky"><span class="txt"><span class="t">čistič myčky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="houbičky, drátěnky, hadříky"><span class="txt"><span class="t">houbičky, drátěnky, hadříky</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Úklid</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="univerzální čistič na podlahy a povrchy"><span class="txt"><span class="t">univerzální čistič na podlahy a povrchy</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="čistič koupelny a vodního kamene"><span class="txt"><span class="t">čistič koupelny a vodního kamene</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="čistič WC a závěsy do WC"><span class="txt"><span class="t">čistič WC a závěsy do WC</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="čistič oken"><span class="txt"><span class="t">čistič oken</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="pytle na odpadky"><span class="txt"><span class="t">pytle na odpadky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="gumové rukavice"><span class="txt"><span class="t">gumové rukavice</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Papír</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="toaletní papír (velké balení)"><span class="txt"><span class="t">toaletní papír<span class="note">velké balení</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="kuchyňské utěrky"><span class="txt"><span class="t">kuchyňské utěrky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="papírové kapesníky (krabice i balíčky)"><span class="txt"><span class="t">papírové kapesníky<span class="note">krabice i balíčky</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="ubrousky"><span class="txt"><span class="t">ubrousky</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Osobní hygiena</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="sprchový gel"><span class="txt"><span class="t">sprchový gel</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="šampon a kondicionér"><span class="txt"><span class="t">šampon a kondicionér</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="tekuté mýdlo (náhradní náplně)"><span class="txt"><span class="t">tekuté mýdlo<span class="note">náhradní náplně</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="zubní pasta, kartáčky nebo hlavice, mezizubní kartáčky, nit"><span class="txt"><span class="t">zubní pasta, kartáčky nebo hlavice, mezizubní kartáčky, nit</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="žiletky a pěna nebo gel na holení"><span class="txt"><span class="t">žiletky a pěna nebo gel na holení</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="vatové tyčinky a odličovací tampony"><span class="txt"><span class="t">vatové tyčinky a odličovací tampony</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="dámské hygienické potřeby"><span class="txt"><span class="t">dámské hygienické potřeby</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="krém na ruce, tělové mléko"><span class="txt"><span class="t">krém na ruce, tělové mléko</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="náplasti"><span class="txt"><span class="t">náplasti</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Kuchyň a domácnost</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="alobal, potravinová fólie, pečicí papír"><span class="txt"><span class="t">alobal, potravinová fólie, pečicí papír</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sáčky na svačinu, zipové sáčky, sáčky do mrazáku"><span class="txt"><span class="t">sáčky na svačinu, zipové sáčky, sáčky do mrazáku</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="svíčky, zápalky nebo zapalovač"><span class="txt"><span class="t">svíčky, zápalky nebo zapalovač</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="vonné tyčinky"><span class="txt"><span class="t">vonné tyčinky</span></span></label></li>
+</ul>
+</details>
+<h2>Trvanlivé potraviny</h2>
+<details class="sec" open>
+<summary><span class="name">Rýže, nudle, těstoviny</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="jasmínová rýže (velký pytel; v Sapě se vyplatí nejvíc)"><span class="txt"><span class="t">jasmínová rýže<span class="note">velký pytel; v Sapě se vyplatí nejvíc</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="basmati"><span class="txt"><span class="t">basmati</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="lepkavá rýže nebo rýže na sushi"><span class="txt"><span class="t">lepkavá rýže nebo rýže na sushi</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="těstoviny (špagety a krátké tvary)"><span class="txt"><span class="t">těstoviny<span class="note">špagety a krátké tvary</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="rýžové nudle (široké na pho a pad thai, tenké vermicelli)"><span class="txt"><span class="t">rýžové nudle<span class="note">široké na pho a pad thai, tenké vermicelli</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="skleněné nudle"><span class="txt"><span class="t">skleněné nudle</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="vaječné nebo pšeničné nudle na wok (udon, ramen)"><span class="txt"><span class="t">vaječné nebo pšeničné nudle na wok<span class="note">udon, ramen</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="instantní nudle (celý kartón)"><span class="txt"><span class="t">instantní nudle<span class="note">celý kartón</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="rýžový papír na závitky"><span class="txt"><span class="t">rýžový papír na závitky</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Omáčky a dochucovadla</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="sójová omáčka (světlá a tmavá, velká láhev)"><span class="txt"><span class="t">sójová omáčka<span class="note">světlá a tmavá, velká láhev</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="rybí omáčka"><span class="txt"><span class="t">rybí omáčka</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="ústřicová omáčka"><span class="txt"><span class="t">ústřicová omáčka</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="hoisin"><span class="txt"><span class="t">hoisin</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sriracha nebo jiná chilli omáčka"><span class="txt"><span class="t">sriracha nebo jiná chilli omáčka</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sladká chilli omáčka"><span class="txt"><span class="t">sladká chilli omáčka</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sezamový olej"><span class="txt"><span class="t">sezamový olej</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="rýžový ocet"><span class="txt"><span class="t">rýžový ocet</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="kari pasty (červená, zelená, žlutá)"><span class="txt"><span class="t">kari pasty<span class="note">červená, zelená, žlutá</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="miso pasta"><span class="txt"><span class="t">miso pasta</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="olej na vaření (velké balení)"><span class="txt"><span class="t">olej na vaření<span class="note">velké balení</span></span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Konzervy a sklenice</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="kokosové mléko"><span class="txt"><span class="t">kokosové mléko</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="bambusové výhonky, baby kukuřice"><span class="txt"><span class="t">bambusové výhonky, baby kukuřice</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="ovoce v plechovce (liči, mango, ananas)"><span class="txt"><span class="t">ovoce v plechovce<span class="note">liči, mango, ananas</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="rajčata v plechovce, tuňák"><span class="txt"><span class="t">rajčata v plechovce, tuňák</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="nakládaný zázvor, kimchi ve sklenici"><span class="txt"><span class="t">nakládaný zázvor, kimchi ve sklenici</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Suché potraviny</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="sušené houby (shiitake, ucho Jidášovo)"><span class="txt"><span class="t">sušené houby<span class="note">shiitake, ucho Jidášovo</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="řasy nori"><span class="txt"><span class="t">řasy nori</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sezam"><span class="txt"><span class="t">sezam</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="arašídy, kešu"><span class="txt"><span class="t">arašídy, kešu</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="luštěniny (mungo, červená čočka, cizrna)"><span class="txt"><span class="t">luštěniny<span class="note">mungo, červená čočka, cizrna</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="mouka a škrob (rýžová mouka, tapiokový nebo kukuřičný škrob)"><span class="txt"><span class="t">mouka a škrob<span class="note">rýžová mouka, tapiokový nebo kukuřičný škrob</span></span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="panko strouhanka, směs na tempuru"><span class="txt"><span class="t">panko strouhanka, směs na tempuru</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="cukr a sůl (velké balení)"><span class="txt"><span class="t">cukr a sůl<span class="note">velké balení</span></span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Koření</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="směs koření nebo bujón na pho"><span class="txt"><span class="t">směs koření nebo bujón na pho</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="badyán, celá skořice, hřebíček"><span class="txt"><span class="t">badyán, celá skořice, hřebíček</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="sušené chilli"><span class="txt"><span class="t">sušené chilli</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="kari"><span class="txt"><span class="t">kari</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="koření pěti vůní"><span class="txt"><span class="t">koření pěti vůní</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="pepř celý"><span class="txt"><span class="t">pepř celý</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Nápoje</span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="zelený a jasmínový čaj"><span class="txt"><span class="t">zelený a jasmínový čaj</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="vietnamská káva a slazené kondenzované mléko"><span class="txt"><span class="t">vietnamská káva a slazené kondenzované mléko</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="kokosová voda, nápoje v plechovkách"><span class="txt"><span class="t">kokosová voda, nápoje v plechovkách</span></span></label></li>
+</ul>
+</details>
+<details class="sec" open>
+<summary><span class="name">Do mrazáku<span class="note">jen když je místo a po ruce chladicí taška</span></span><span class="count"></span></summary>
+<ul>
+<li><label><input type="checkbox" autocomplete="off" data-id="knedlíčky gyoza"><span class="txt"><span class="t">knedlíčky gyoza</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="jarní závitky"><span class="txt"><span class="t">jarní závitky</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="krevety"><span class="txt"><span class="t">krevety</span></span></label></li>
+<li><label><input type="checkbox" autocomplete="off" data-id="edamame"><span class="txt"><span class="t">edamame</span></span></label></li>
+</ul>
+</details>
+<h2>Před cestou a na místě</h2>
+<ul class="tips">
+<li>Vzít hotovost. Část stánků a menších obchodů karty nebere.</li>
+<li>Vzít pevné tašky nebo přepravky, velká balení jsou těžká.</li>
+<li>U potravin kontrolovat datum trvanlivosti, hlavně u omáček a koření, které se spotřebovávají pomalu.</li>
+<li>Velký pytel rýže doma přesypat do uzavíratelné nádoby, vydrží pak déle a nedostanou se do ní moli.</li>
+<li>U drogerie porovnat cenu za litr nebo kus s akcí v běžné drogerii. Velké balení není vždy levnější.</li>
+</ul>
+<p class="foot" id="foot">Odškrtnutí se ukládá jen v tomto zařízení a prohlížeči.</p>
+</main>
+<script>
+(function () {
+  var KEY = 'sapa-nakup-v1';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type="checkbox"][data-id]'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('details.sec'));
+  var bar = document.getElementById('bar');
+  var status = document.getElementById('status');
+  var reset = document.getElementById('reset');
+  var store = null;
+  try {
+    store = window.localStorage;
+    store.setItem(KEY + '-test', '1');
+    store.removeItem(KEY + '-test');
+  } catch (e) {
+    store = null;
+  }
+
+  function load() {
+    if (!store) return {};
+    try { return JSON.parse(store.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function save() {
+    if (!store) return;
+    var state = {};
+    boxes.forEach(function (b) { if (b.checked) state[b.getAttribute('data-id')] = 1; });
+    try { store.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function refresh() {
+    var done = 0;
+    sections.forEach(function (sec) {
+      var all = sec.querySelectorAll('input[type="checkbox"]');
+      var n = sec.querySelectorAll('input[type="checkbox"]:checked').length;
+      done += n;
+      sec.querySelector('.count').textContent = n + '/' + all.length;
+      sec.classList.toggle('done', n === all.length);
+    });
+    bar.style.width = (boxes.length ? (100 * done / boxes.length) : 0) + '%';
+    status.textContent = done === boxes.length
+      ? 'Všechno odškrtnuto.'
+      : 'Odškrtnuto ' + done + ' z ' + boxes.length;
+  }
+
+  var state = load();
+  boxes.forEach(function (b) { b.checked = !!state[b.getAttribute('data-id')]; });
+  document.documentElement.classList.add('js');
+  if (!store) document.getElementById('foot').textContent = 'V tomto zobrazení se odškrtnutí neukládá. Po zavření stránky zmizí.';
+  refresh();
+
+  document.addEventListener('change', function (ev) {
+    if (ev.target && ev.target.matches('input[type="checkbox"][data-id]')) { save(); refresh(); }
+  });
+
+  var armed = false;
+  var timer = null;
+  function disarm() {
+    armed = false;
+    clearTimeout(timer);
+    reset.textContent = 'Odznačit vše';
+    reset.classList.remove('armed');
+  }
+  reset.addEventListener('click', function () {
+    if (!armed) {
+      armed = true;
+      reset.textContent = 'Opravdu odznačit?';
+      reset.classList.add('armed');
+      timer = setTimeout(disarm, 4000);
+      return;
+    }
+    boxes.forEach(function (b) { b.checked = false; });
+    save();
+    refresh();
+    disarm();
+  });
+})();
+</script>
+</body>
+</html>
